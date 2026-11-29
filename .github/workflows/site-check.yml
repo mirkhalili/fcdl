@@ -45,7 +45,9 @@ jobs:
               'public/assets/banners/vector-design-banner.jpg',
               'public/assets/banners/fabric-simulation-banner.jpg',
               'public/assets/icons/vector-editor.svg',
-              'tools/reset-admin-password.php', 'private/config.example.php'
+              'tools/reset-admin-password.php', 'tools/admin-hash-generator.html',
+              'tools/admin-hash-generator.js', 'tools/vendor/bcrypt.min.js',
+              'tools/vendor/LICENSE.txt', 'private/config.example.php'
           }
           missing = required - entries
           if missing:

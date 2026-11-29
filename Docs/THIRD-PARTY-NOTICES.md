@@ -57,3 +57,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## bcrypt.js offline hash generator
+
+`website/tools/vendor/bcrypt.min.js` bundles bcrypt.js 2.4.3 for the local-only administrator hash generator. The bundled distribution's BSD-style and MIT license notices are included in `website/tools/vendor/LICENSE.txt`.

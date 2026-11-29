@@ -168,7 +168,7 @@ jobs:
           $websiteArchive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "$release/JacquardStudio-website-updated.zip"))
           try {
             $websiteEntries = @($websiteArchive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-            foreach ($required in @('INSTALL.md', 'public/index.php', 'public/latest.php', 'public/download-info.php', 'public/releases.php', 'public/user-center.php', 'public/assets/banners/jacquard-weave-banner.jpg', 'tools/reset-admin-password.php')) {
+            foreach ($required in @('INSTALL.md', 'public/index.php', 'public/latest.php', 'public/download-info.php', 'public/releases.php', 'public/user-center.php', 'public/assets/banners/jacquard-weave-banner.jpg', 'tools/reset-admin-password.php', 'tools/admin-hash-generator.html', 'tools/vendor/bcrypt.min.js', 'tools/vendor/LICENSE.txt')) {
               if ($websiteEntries -notcontains $required) { throw "Website release archive is missing $required" }
             }
           } finally { $websiteArchive.Dispose() }

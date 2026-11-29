@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>ساخت آفلاین hash مدیر | Jacquard Studio</title>
+  <style>
+    :root{color-scheme:light;--ink:#182130;--muted:#657083;--line:#dce2eb;--blue:#2c60f6;--soft:#edf2ff;--red:#9f2430;--green:#176b46}
+    *{box-sizing:border-box}
+    body{margin:0;padding:26px;background:#f4f6fa;color:var(--ink);font:15px/1.9 system-ui,"Segoe UI",Tahoma,sans-serif}
+    main{max-width:720px;margin:3vh auto;padding:clamp(20px,5vw,42px);border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 18px 55px #18213012}
+    h1{margin:0 0 8px;font-size:clamp(24px,5vw,34px);line-height:1.5}
+    p{color:var(--muted)}
+    .warning{padding:13px 16px;border-right:4px solid var(--blue);border-radius:8px;background:var(--soft);color:#34435f;font-size:13px}
+    label{display:block;margin:17px 0 7px;font-weight:700}
+    input,textarea,button{width:100%;font:inherit}
+    input,textarea{padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+    input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #2c60f655;outline-offset:2px}
+    button{margin-top:15px;padding:11px 15px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:700;cursor:pointer}
+    button:disabled{opacity:.6;cursor:wait}
+    textarea{min-height:82px;resize:vertical;font:13px/1.6 ui-monospace,Consolas,monospace}
+    #status{min-height:1.9em;margin:12px 0 0;font-size:13px}
+    #status[data-state=error]{color:var(--red)}
+    #status[data-state=success]{color:var(--green)}
+    .small{font-size:12px}
+    code{direction:ltr;display:inline-block;padding:1px 5px;border-radius:4px;background:#f0f2f6;font:12px ui-monospace,Consolas,monospace}
+    @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+  <script src="vendor/bcrypt.min.js" defer></script>
+  <script src="admin-hash-generator.js" defer></script>
+</head>
+<body>
+  <main>
+    <span class="small">ابزار آفلاین Jacquard Studio</span>
+    <h1>ساخت hash رمز مدیر</h1>
+    <p class="warning">این فایل را پس از استخراج بسته، روی رایانهٔ خود باز کنید؛ رمز در مرورگر و روی همین دستگاه هش می‌شود و به اینترنت یا سرور ارسال نمی‌شود. این صفحه و پوشهٔ <code>tools</code> را در وب‌روت یا <code>public_html</code> قرار ندهید.</p>
+    <form id="hash-form" autocomplete="off">
+      <label for="password">رمز جدید مدیر</label>
+      <input id="password" type="password" autocomplete="new-password" required>
+      <label for="confirm-password">تکرار رمز جدید</label>
+      <input id="confirm-password" type="password" autocomplete="new-password" required>
+      <button id="generate" type="submit">ساخت hash آفلاین</button>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <label for="hash-output">مقدار آماده برای <code>admin_hash</code></label>
+    <textarea id="hash-output" dir="ltr" readonly spellcheck="false" aria-describedby="copy-note"></textarea>
+    <button id="copy-hash" type="button">کپی hash</button>
+    <p id="copy-note" class="small">پس از ذخیره در File Manager، رمز را در صفحهٔ ورود مدیر وارد کنید. hash را در چت، ایمیل یا فایل عمومی قرار ندهید.</p>
+  </main>
+</body>
+</html>

@@ -2,6 +2,17 @@
 set -euo pipefail
 trap 'status=$?; printf "::error file=website/tests/smoke.sh,line=%d,title=Website smoke test failed::%s\n" "$LINENO" "$BASH_COMMAND"; exit "$status"' ERR
 find website -name '*.php' -print0 | xargs -0 -n1 php -l
+node --check website/public/assets/home.js
+node --check website/tools/admin-hash-generator.js
+test_hash=$(node - <<'NODE'
+const bcrypt = require('./website/tools/vendor/bcrypt.min.js');
+const password = 'offline-hash-ci-test';
+const hash = bcrypt.hashSync(password, 12);
+if (!hash.startsWith('$2a$12$')) process.exit(1);
+process.stdout.write('$2y$' + hash.slice(4));
+NODE
+)
+TEST_ADMIN_HASH="$test_hash" php -r '$hash=getenv("TEST_ADMIN_HASH"); if (!is_string($hash) || !password_verify("offline-hash-ci-test", $hash)) { fwrite(STDERR,"Offline hash helper is not compatible with PHP password_verify.\n"); exit(1); } echo "Offline hash helper interoperability passed.\n";'
 php website/tests/jalali.php
 mysql -h 127.0.0.1 -uroot -ptest-only-password -e 'CREATE DATABASE jacquard_migration CHARACTER SET utf8mb4'
 mysql -h 127.0.0.1 -uroot -ptest-only-password jacquard_migration < website/tests/schema-038.sql
