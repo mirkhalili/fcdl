@@ -157,12 +157,21 @@ jobs:
           Copy-Item 'artifacts/license-issuer/LicenseIssuer.exe' "$release/Jacquard-LicenseIssuer.exe"
           Copy-Item 'src/JacquardStudio/Assets/Studio/jacquard-mark.png' "$release/JacquardStudio-Mark.png"
           $site = Join-Path $env:RUNNER_TEMP 'JacquardStudio-website'
-          New-Item -ItemType Directory -Force -Path "$site/public", "$site/private" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$site/public", "$site/private", "$site/tools" | Out-Null
           Copy-Item 'website/public/*' "$site/public" -Recurse
           Copy-Item 'website/private/config.example.php', 'website/private/schema.sql', 'website/private/migrate-038-to-039.sql', 'website/private/migrate-039-to-040.sql' "$site/private"
-          Copy-Item 'website/راهنمای-نصب.md' "$site/راهنمای-نصب.md"
+          Copy-Item 'website/tools/*' "$site/tools" -Recurse
+          Copy-Item 'website/راهنمای-نصب.md' "$site/INSTALL.md"
           Copy-Item 'Docs/THIRD-PARTY-NOTICES.md' "$site/THIRD-PARTY-NOTICES.md"
           Compress-Archive -Path "$site/*" -DestinationPath "$release/JacquardStudio-website-updated.zip" -CompressionLevel Optimal
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $websiteArchive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "$release/JacquardStudio-website-updated.zip"))
+          try {
+            $websiteEntries = @($websiteArchive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+            foreach ($required in @('INSTALL.md', 'public/index.php', 'public/latest.php', 'public/download-info.php', 'public/releases.php', 'public/user-center.php', 'public/assets/banners/jacquard-weave-banner.jpg', 'tools/reset-admin-password.php')) {
+              if ($websiteEntries -notcontains $required) { throw "Website release archive is missing $required" }
+            }
+          } finally { $websiteArchive.Dispose() }
 
       - name: Publish permanent GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

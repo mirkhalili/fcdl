@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/_lib/release.php';
 require_once __DIR__.'/_lib/jalali.php';
+require_once __DIR__.'/_lib/site-layout.php';
 
 $configPath=getenv('JACQUARD_CONFIG') ?: dirname(__DIR__,2).'/jacquard-private/config.php';
 header('X-Content-Type-Options: nosniff');
@@ -24,16 +25,13 @@ header('Content-Type: text/html; charset=utf-8');
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="دریافت امن Jacquard Studio و بررسی مشخصات نسخهٔ منتشرشده">
-<title>دانلود Jacquard Studio | میر خلیلی</title><link rel="stylesheet" href="assets/style.css">
+<meta name="theme-color" content="#F4F6FA">
+<title>دانلود Jacquard Studio</title><link rel="icon" type="image/png" href="assets/jacquard-mark.png"><link rel="stylesheet" href="assets/style.css">
 </head>
-<body><div class="shell download-shell">
-<header class="header">
- <a class="brand" href="./"><span class="brandmark">م</span><span>میر خلیلی<span class="dot">.</span><small>JACQUARD STUDIO</small></span></a>
- <nav aria-label="راهبری اصلی"><a href="./#features">امکانات</a><a href="./#workflow">روند طراحی</a><a href="download-info.php" aria-current="page">دریافت برنامه</a></nav>
- <a class="nav-link" href="admin.php">ورود مدیر <span>↗</span></a>
-</header>
+<body><div class="site-shell download-shell">
+<?php jacquard_site_header('download'); ?>
 <main class="public-download">
- <section class="download-intro"><span class="eyebrow">نسخهٔ رسمی ویندوز</span><h1>دریافت Jacquard Studio<span class="dot">.</span></h1><p>مشخصات فایل نصب را پیش از دریافت بررسی کنید. فایل اجرایی از مسیر دانلود امن سایت ارائه می‌شود.</p></section>
+ <section class="download-intro"><span class="eyebrow">نسخهٔ رسمی ویندوز</span><h1>دریافت Jacquard Studio<span class="dot">.</span></h1><p>مشخصات فایل نصب را پیش از دریافت بررسی کنید. فایل اجرایی از مسیر دانلود امن سایت ارائه می‌شود.</p><p class="download-permalink">نشانی پایدار این صفحه: <a href="latest.php"><code dir="ltr">latest.php</code></a></p></section>
  <?php if($release!==null):?>
  <section class="release-download-card" aria-labelledby="release-heading">
   <div class="release-download-heading"><div><span class="eyebrow">نسخهٔ منتشرشده</span><h2 id="release-heading">نسخهٔ <bdi><?= $escape($release['version']) ?></bdi></h2></div><span class="badge">● &nbsp; آمادهٔ دریافت</span></div>
@@ -45,12 +43,12 @@ header('Content-Type: text/html; charset=utf-8');
    <div><dt>SHA-256</dt><dd><code dir="ltr"><?= $escape($release['sha256']) ?></code></dd></div>
    <div><dt>حجم فایل</dt><dd><bdi><?= $escape(number_format($release['size']/1024/1024,1)) ?> MiB</bdi></dd></div>
   </dl>
-  <div class="download-actions"><a class="button primary" href="download.php">دانلود مستقیم فایل نصب <span>↓</span></a><a class="button outline" href="./">بازگشت به صفحهٔ اصلی <span>↙</span></a></div>
+  <div class="download-actions"><a class="button button-primary" href="download.php">دانلود مستقیم فایل نصب <span aria-hidden="true">↓</span></a><a class="button button-secondary" href="./">بازگشت به صفحهٔ اصلی <span aria-hidden="true">↙</span></a></div>
   <p class="download-integrity-note">چک‌سام‌ها برای شناسایی خرابی انتقال مفیدند؛ چون از همین سایت دریافت می‌شوند، جایگزین امضای دیجیتال ناشر یا تأیید مستقل اصالت نیستند.</p>
  </section>
  <?php else:?>
- <section class="release-download-card release-not-ready"><span class="eyebrow">در انتظار انتشار</span><h2>فایل نصب هنوز آماده نیست.</h2><p>پس از ثبت نسخهٔ معتبر در پنل انتشار، نام فایل، شماره نسخه، زمان به‌روزرسانی و MD5 در همین صفحه نمایش داده خواهد شد.</p><a class="button outline" href="./">بازگشت به صفحهٔ اصلی <span>↙</span></a></section>
+ <section class="release-download-card release-not-ready"><span class="eyebrow">در انتظار انتشار</span><h2>فایل نصب هنوز آماده نیست.</h2><p>پس از ثبت نسخهٔ معتبر در پنل انتشار، نام فایل، شماره نسخه، زمان به‌روزرسانی و MD5 در همین صفحه نمایش داده خواهد شد.</p><a class="button button-secondary" href="./">بازگشت به صفحهٔ اصلی <span aria-hidden="true">↙</span></a></section>
  <?php endif;?>
 </main>
-<footer><a class="brand" href="./"><span class="brandmark">م</span><span>میر خلیلی<span class="dot">.</span><small>JACQUARD STUDIO</small></span></a><p>پیش از استفادهٔ صنعتی، خروجی‌ها را روی دستگاه موردنظر جداگانه بررسی کنید.</p><span>© Jacquard Studio</span></footer>
+<?php jacquard_site_footer(); ?>
 </div></body></html>

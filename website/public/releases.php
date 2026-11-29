@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/_lib/bootstrap.php';
 require_once __DIR__.'/_lib/release.php';
 require_once __DIR__.'/_lib/jalali.php';
+require_once __DIR__.'/_lib/site-layout.php';
 start_admin_session($config);
 header('Cache-Control: no-store');
 
@@ -75,24 +76,20 @@ $releaseDate=$release ? jacquard_format_jalali_date($release['published_at'],tru
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>مدیریت انتشار | ژاکارد استودیو</title><link rel="stylesheet" href="assets/style.css">
+<meta name="theme-color" content="#F4F6FA"><title>مدیریت انتشار | Jacquard Studio</title><link rel="icon" type="image/png" href="assets/jacquard-mark.png"><link rel="stylesheet" href="assets/style.css">
 </head>
-<body><div class="shell admin-shell">
-<header class="header">
- <a class="brand" href="./"><span class="brandmark">م</span><span>میر خلیلی<span class="dot">.</span><small>JACQUARD STUDIO</small></span></a>
- <nav aria-label="راهبری مدیریت"><a href="admin.php">مدیریت مشتریان</a><a href="download-info.php">صفحهٔ دانلود عمومی</a><a href="./">صفحه اصلی</a></nav>
- <?php if($logged):?><form method="post"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><input type="hidden" name="action" value="logout"><button class="nav-link" type="submit">خروج ↗</button></form><?php endif;?>
-</header>
+<body><div class="site-shell admin-shell">
+<?php jacquard_site_header('release',$logged,is_string($_SESSION['csrf']??null)?$_SESSION['csrf']:null); ?>
 <main class="admin-main release-admin-main">
 <?php if(!$logged):?>
- <div class="login-card"><span class="eyebrow">بخش انتشار</span><h1>ورود مدیر لازم است.</h1><p>انتشار فایل از مدیریت مشتریان جداست و فقط پس از ورود مدیر در دسترس قرار می‌گیرد.</p><a class="button primary" href="admin.php">ورود به پنل مدیریت ←</a></div>
+ <div class="login-card"><span class="eyebrow">بخش انتشار</span><h1>ورود مدیر لازم است.</h1><p>انتشار فایل از مدیریت مشتریان جداست و فقط پس از ورود مدیر در دسترس قرار می‌گیرد.</p><a class="button button-primary" href="admin.php">ورود به پنل مدیریت ←</a></div>
 <?php else:?>
  <div class="admin-title"><div><span class="eyebrow">انتشار نرم‌افزار</span><h1>مدیریت نسخه‌ها<span class="dot">.</span></h1><p>انتشار فایل نصب و مدیریت مشتریان در دو بخش جدا انجام می‌شود.</p></div><span class="badge">● &nbsp; انتشار امن</span></div>
  <?php if($message):?><p class="notice"><?=esc($message)?></p><?php endif;?>
  <?php if($error):?><p class="alert"><?=esc($error)?></p><?php endif;?>
  <section class="table-card release-card">
   <div class="table-heading"><div><span class="eyebrow">صفحهٔ عمومی دانلود</span><h2>انتشار نسخهٔ تازه</h2></div><a href="download-info.php">پیش‌نمایش صفحهٔ دانلود ↙</a></div>
-  <p>فایل نصب EXE (حداکثر ۲۰۰ مگابایت)، فایل <code>version.txt</code> همان ساخت و MD5 فایل نصب را بارگذاری کنید. سایت اندازه، MD5 و SHA-256 را بررسی می‌کند و فایل را بیرون وب‌روت نگه می‌دارد. checksum به‌تنهایی امضای ناشر نیست.</p>
+  <p>فایل نصب EXE (حداکثر ۲۰۰ مگابایت)، فایل <code>version.txt</code> همان ساخت و MD5 فایل نصب را بارگذاری کنید. سایت اندازه، MD5 و SHA-256 را بررسی می‌کند و فایل را بیرون وب‌روت نگه می‌دارد. checksum به‌تنهایی امضای ناشر نیست. پس از انتشار، نشانی پایدار <a href="latest.php"><code>latest.php</code></a> همیشه به مشخصات نسخهٔ فعال هدایت می‌شود و برای کاربران قابل‌اشتراک‌گذاری است.</p>
   <?php if($release):?>
    <div class="release-current"><strong>نسخهٔ فعال: <bdi><?=esc($release['version'])?></bdi></strong><span>نام فایل: <code dir="ltr"><?=esc($release['filename'])?></code></span><span>MD5: <code dir="ltr"><?=esc($release['md5'])?></code></span><span>به‌روزرسانی (شمسی، UTC): <bdi><?=esc($releaseDate)?></bdi></span></div>
   <?php else:?>
@@ -103,11 +100,11 @@ $releaseDate=$release ? jacquard_format_jalali_date($release['published_at'],tru
    <label class="upload-field"><span>فایل نصب برنامه <small>EXE · حداکثر ۲۰۰ مگابایت</small></span><input type="file" name="installer" accept=".exe,application/vnd.microsoft.portable-executable" required></label>
    <label class="upload-field"><span>فایل نسخه <small>version.txt · حداکثر ۱۲۸ بایت</small></span><input type="file" name="version_file" accept=".txt,text/plain" required></label>
    <label class="upload-field md5-field"><span>MD5 فایل نصب <small>۳۲ رقم شانزده‌شانزدهی</small></span><input type="text" name="md5" dir="ltr" inputmode="text" autocomplete="off" spellcheck="false" pattern="[A-Fa-f0-9]{32}" minlength="32" maxlength="32" placeholder="MD5 installer" required></label>
-   <button class="button primary" type="submit">بررسی و انتشار نسخه <span>↙</span></button>
+   <button class="button button-primary" type="submit">بررسی و انتشار نسخه <span>↙</span></button>
   </form>
  </section>
  <section class="release-help"><h2>پس از انتشار چه می‌شود؟</h2><ol><li>صفحهٔ عمومی نام فایل، نسخه، تاریخ انتشار و MD5 را نشان می‌دهد.</li><li>پیوند دریافت مستقیم همان نصب‌کننده را از <code>download.php</code> می‌گیرد.</li><li>نسخهٔ قبلی تا ثبت موفق manifest جدید دست‌نخورده می‌ماند.</li></ol></section>
 <?php endif;?>
 </main>
-<footer><p>ژاکارد استودیو · مدیریت انتشار</p><span>مدیریت مشتریان: <a href="admin.php">ورود به پنل</a></span></footer>
+<?php jacquard_site_footer(); ?>
 </div></body></html>

@@ -25,7 +25,13 @@ export JACQUARD_CONFIG="$config"
 php -S 127.0.0.1:18999 -t website/public >/tmp/jacquard-php.log 2>&1 & server=$!
 sleep 2
 home=$(curl -fsS http://127.0.0.1:18999/)
-[[ "$home" == *'تار و پود'* && "$home" == *'href="download-info.php"'* ]]
+[[ "$home" == *'تار و پود'* && "$home" == *'href="latest.php"'* && "$home" == *'دریافت آخرین نسخه'* && "$home" == *'data-carousel-next'* && "$home" == *'assets/banners/jacquard-weave-banner.jpg'* && "$home" == *'assets/banners/vector-design-banner.jpg'* && "$home" == *'assets/banners/fabric-simulation-banner.jpg'* ]]
+latest_redirect=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:18999/latest.php)
+[[ "$latest_redirect" == '302 http://127.0.0.1:18999/download-info.php' ]]
+latest_page=$(curl -fsSL http://127.0.0.1:18999/latest.php)
+[[ "$latest_page" == *'href="latest.php"'* && "$latest_page" == *'فایل نصب هنوز آماده نیست'* ]]
+user_center=$(curl -fsS http://127.0.0.1:18999/user-center.php)
+[[ "$user_center" == *'مرکز کاربران'* && "$user_center" == *'id="installation"'* && "$user_center" == *'حساب جداگانه یا رمز کاربری'* ]]
 request='{"installationId":"3b01a77c-85a6-491e-94d8-28c4ec5e7138","secret":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","device":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","licenseProtocol":2,"appVersion":"test","osVersion":"Windows","cpuModel":"CPU","ramBytes":1024,"machineName":"PC","customerName":"First User","phone":"123","city":"Utrecht"}'
 first=$(curl -fsS -H 'Content-Type: application/json' --data "$request" http://127.0.0.1:18999/api.php)
 [[ "$first" == *'"status":"pending"'* ]]
@@ -152,7 +158,7 @@ grep -q 'مدیریت انتشار' "$html"
 ! grep -q 'انتشار نسخهٔ تازه' "$html"
 ! grep -q 'MD5 فایل نصب' "$html"
 curl -fsS -b "$cookies" http://127.0.0.1:18999/releases.php > "$html"
-grep -q 'انتشار نسخهٔ تازه' "$html";grep -q 'MD5 فایل نصب' "$html"
+grep -q 'انتشار نسخهٔ تازه' "$html";grep -q 'MD5 فایل نصب' "$html";grep -q 'latest.php' "$html"
 csrf=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$html" | head -1)
 device=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 # Site accepts an opaque code without checking its signature or device; date is mandatory.
@@ -207,6 +213,9 @@ grep -q "$md5" "$html"
 grep -q "$sha256" "$html"
 grep -q 'حجم فایل' "$html"
 ! grep -Eq '20[0-9]{2}-[0-9]{2}-[0-9]{2}' "$html"
+curl -fsSL http://127.0.0.1:18999/latest.php > "$html"
+grep -q 'JacquardStudio-Setup-044.0.0.0-a2.exe' "$html"
+grep -q 'نشانی پایدار این صفحه' "$html"
 curl -fsS -D "$headers" -o "$downloaded" http://127.0.0.1:18999/download.php
 cmp "$fake" "$downloaded"
 grep -Fiq 'Content-Disposition: attachment; filename="JacquardStudio-Setup-044.0.0.0-a2.exe"' "$headers"
