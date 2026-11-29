@@ -965,7 +965,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         var card=new Border {Background=ResourceBrush("GraphSurface"),BorderBrush=ResourceBrush("Border"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(12),Margin=new Thickness(4,5,4,8),HorizontalAlignment=HorizontalAlignment.Stretch,Child=note};
         return card;
     }
-    private Border BuildModuleSummary(ModuleNode node,(ModuleKind kind,string name,string icon,string color,string subtitle) spec)
+    private Border BuildModuleSummary(ModuleNode node,(ModuleKind kind,string name,string subtitle) spec)
     {
         var content=new Grid {FlowDirection=FlowDirection.RightToLeft};
         content.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});

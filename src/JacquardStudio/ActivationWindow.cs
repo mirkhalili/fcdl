@@ -192,6 +192,7 @@ public sealed class ActivationWindow : Window
         footer.Children.Add(exit);
         manual.SetResourceReference(Control.BackgroundProperty, "ActionBackground");
         manual.SetResourceReference(Control.ForegroundProperty, "AccentForeground");
+        Content = root;
 
         foreach (var input in new[] { customerName, phone, city, token }) input.TextChanged += (_, _) => RefreshButtons();
         licenseConsent.Unchecked += (_, _) => DisableStoredLicenseCheck();
