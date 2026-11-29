@@ -3,6 +3,8 @@ on:
   push:
     branches: ["arena/**"]
     tags: ["v*", "website-refresh-*"]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       website_release_tag:
@@ -204,6 +206,25 @@ jobs:
           name: Jacquard Studio ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
+          body: |
+            ## نسخهٔ آزمایشی `046.1.0.0-a1`
+
+            این پیش‌انتشار شامل بازطراحی رابط کاربری Jacquard Studio و به‌روزرسانی سایت و پنل مدیریت است. استقرار سایت روی هاست cPanel جداگانه انجام می‌شود.
+
+            ### فایل‌های برنامه و سایت
+            - [نصب‌کنندهٔ ویندوز](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/JacquardStudio-Setup.exe)
+            - [بستهٔ کامل وب‌سایت و پنل (ZIP)](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/JacquardStudio-website-updated.zip)
+            - فایل‌های `version.txt`، `MD5.txt` و `SHA256.txt` در فهرست دارایی‌های همین انتشار هستند.
+
+            ### نصب یا به‌روزرسانی سایت با cPanel، بدون Shell/SSH
+            1. ZIP را روی رایانه دریافت و استخراج کنید. در File Manager، فقط محتویات `public/` را به پوشهٔ سایت (معمولاً `public_html/app/`) منتقل کنید.
+            2. پیش از جایگزینی، پشتیبان بگیرید. `private/config.php` باید بیرون از `public_html` بماند؛ فایل پیکربندی زنده را overwrite نکنید.
+            3. پوشهٔ `tools/` را به `public_html` آپلود نکنید. ابزار hash فقط روی رایانه و به‌شکل محلی اجرا می‌شود.
+
+            ### بازنشانی رمز مدیر در cPanel
+            1. فایل `tools/admin-hash-generator.html` را محلی در مرورگر باز کنید؛ پوشهٔ `tools/vendor/` را کنار آن نگه دارید. رمز را دوبار وارد و hash را بسازید. رمز حداقل ۱۴ نویسهٔ UTF-8 و حداکثر ۷۲ بایت باشد.
+            2. در cPanel → File Manager، از config خصوصی بیرون وب‌روت پشتیبان بگیرید و فقط مقدار `admin_hash` را با hash جایگزین کنید. نقل‌قول‌ها را حفظ کنید؛ مقدار با `$2y$12$` شروع می‌شود.
+            3. فایل را ذخیره و ورود به `admin.php` را آزمایش کنید. رمز را در چت نفرستید و سطح دسترسی را `777` نکنید.
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
