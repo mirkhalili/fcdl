@@ -4,6 +4,11 @@ on:
     branches: ["arena/**"]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      website_release_tag:
+        description: Existing GitHub Release tag to refresh with the current website package; leave blank for a normal verification build.
+        required: false
+        type: string
 permissions:
   contents: write
   actions: read
@@ -145,7 +150,7 @@ jobs:
           retention-days: 30
 
       - name: Assemble permanent release downloads
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.website_release_tag != '') }}
         shell: pwsh
         run: |
           $release = 'artifacts/release'
@@ -172,6 +177,18 @@ jobs:
               if ($websiteEntries -notcontains $required) { throw "Website release archive is missing $required" }
             }
           } finally { $websiteArchive.Dispose() }
+
+      - name: Refresh existing GitHub Release with website package
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.website_release_tag != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBSITE_RELEASE_TAG: ${{ inputs.website_release_tag }}
+        run: |
+          gh release view $env:WEBSITE_RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release tag was not found: $env:WEBSITE_RELEASE_TAG" }
+          gh release upload $env:WEBSITE_RELEASE_TAG artifacts/release/JacquardStudio-website-updated.zip --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to upload the website package to the existing release.' }
 
       - name: Publish permanent GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
