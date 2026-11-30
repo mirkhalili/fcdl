@@ -35,6 +35,12 @@
         <SolidColorBrush x:Key="GraphPreview" Color="#F4F6FA"/>
         <SolidColorBrush x:Key="GraphSelection" Color="#2C60F6"/>
         <SolidColorBrush x:Key="GraphSelectedItem" Color="#EDF2FF"/>
+        <SolidColorBrush x:Key="GraphSourceImage" Color="#EDF2FF"/>
+        <SolidColorBrush x:Key="GraphSourceWeave" Color="#EAF3F0"/>
+        <SolidColorBrush x:Key="GraphSourceBlank" Color="#FFF4E5"/>
+        <SolidColorBrush x:Key="GraphSourceDesign" Color="#F5E8F1"/>
+        <SolidColorBrush x:Key="GraphSourceMachine" Color="#E9F0F7"/>
+        <SolidColorBrush x:Key="GraphSourceDefault" Color="#F3F4F6"/>
 
         <ItemsPanelTemplate x:Key="WeaveGalleryPanel"><WrapPanel IsItemsHost="True"/></ItemsPanelTemplate>
         <DataTemplate x:Key="WeaveGalleryItem">

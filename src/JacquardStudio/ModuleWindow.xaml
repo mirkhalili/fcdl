@@ -234,7 +234,7 @@
                                 AutomationProperties.Name="رفتن به ماژول‌های بالاتر" Click="LibraryScrollUp_Click"/>
                         <ScrollViewer x:Name="ModuleLibraryScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden"
                                       HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" ScrollChanged="ModuleLibrary_ScrollChanged">
-                            <UniformGrid x:Name="ModuleLibrary" Columns="2" FlowDirection="RightToLeft"/>
+                            <StackPanel x:Name="ModuleLibrary" FlowDirection="RightToLeft"/>
                         </ScrollViewer>
                         <Button x:Name="LibraryScrollDownButton" Grid.Row="2" Style="{StaticResource LibraryScrollButton}"
                                 Content="⌄" Visibility="Hidden" ToolTip="نمایش ماژول‌های بیشتر در پایین"

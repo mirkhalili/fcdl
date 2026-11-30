@@ -43,7 +43,7 @@ public static class StudioIconCatalog
         ModuleKind.ExportData => "image-table-export", ModuleKind.Floats => "float-control", ModuleKind.Machine => "machine-output",
         ModuleKind.Repeat => "repeat", ModuleKind.Report => "report", ModuleKind.Resize => "resize", ModuleKind.SeamCheck => "repeat-seam",
         ModuleKind.Tension => "tension-analysis", ModuleKind.VectorDesign => "vector-editor", ModuleKind.Weaves => "weave-library",
-        ModuleKind.CreateWeave => "weave-build", ModuleKind.ApplyWeaves => "weave-mapping", ModuleKind.AutoWeaves => "auto-map", ModuleKind.AiEdit => "ai",
+        ModuleKind.CreateWeave => "weave-build", ModuleKind.ApplyWeaves => "weave-mapping", ModuleKind.AutoWeaves => "auto-map", ModuleKind.AiEdit or ModuleKind.AiAdvisor => "ai",
         ModuleKind.MachineDefinition => "machine-definition", ModuleKind.Simulation => "fabric-simulation", ModuleKind.MatchPalette => "palette-match",
         ModuleKind.PeriodicFloats => "repeat-float", ModuleKind.QualityCheck => "quality-control", ModuleKind.Crop => "crop",
         ModuleKind.Selvedge => "selvedge", ModuleKind.Weft => "weft-insertion", ModuleKind.RectangleMask => "rect-mask",

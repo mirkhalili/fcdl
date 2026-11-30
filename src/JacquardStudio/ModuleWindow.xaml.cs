@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -16,10 +17,15 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
 {
     private ModuleGraph graph = new();
     private readonly Dictionary<Guid, Border> cards = new();
+    private readonly Dictionary<Guid, Shape> nodeShapes = new();
     private readonly HashSet<Guid> failedNodes = new();
+    private readonly HashSet<ModuleKind> favorites = new();
+    private readonly HashSet<string> collapsedModuleGroups = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid,(string? Payload,string? Reason)> imagePayloadValidationCache = new();
     private readonly List<FrameworkElement> inspectorResultItems = new();
     private const double NodeDiameter=124;
+    private const double NodeVisualWidth=258;
+    private const double NodeIconSize=76;
     private const string SoftwareOwnerDisplay="میرخلیلی";
     private static double PortCenter(int index,int count) => NodeDiameter/2 + (index-(count-1)/2.0)*32;
     private IReadOnlyDictionary<Guid,ModuleValue> results = new Dictionary<Guid,ModuleValue>();
@@ -34,56 +40,82 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private bool openedWithRecovery;
     private UserPreferences preferences = new();
     private string aiEndpoint="https://api.openai.com/v1/images/edits", aiModel="gpt-image-1";
-    private string? aiKey;
+    private string advisorEndpoint=AiDesignAdvisor.DefaultBaseUrl, advisorModel="";
+    private string? aiKey, advisorKey;
     private string? acceptedDrag;
     private readonly WeaveBank bank = new();
     private readonly WorkflowPresetStore workflowPresetStore = new();
     private static readonly (ModuleKind kind, string name, string subtitle)[] Types = {
-        (ModuleKind.ExportData,"خروجی تصویر و جدول","IMAGE & TABLE EXPORT"),
-        (ModuleKind.BinaryLoad,"بارگذاری فایل ماشین","BINARY MAP"),
-        (ModuleKind.BinaryConvert,"تبدیل سیاه‌وسفید","BINARY CONVERSION"),
-        (ModuleKind.SeamCheck,"بررسی درز راپورت","SEAM CHECK"),
-        (ModuleKind.Compare,"مقایسه دو طرح","COMPARISON"),
-        (ModuleKind.QualityCheck,"کنترل کیفیت نقشه","QUALITY CHECK"),
-        (ModuleKind.Load,"طرح نقشه‌بیتی","IMAGE SOURCE"),
-        (ModuleKind.VectorLoad,"بارگذاری طرح برداری","VECTOR SOURCE"),
-        (ModuleKind.VectorDesign,"استودیو طراحی برداری","VECTOR DESIGN"),
-        (ModuleKind.MachineDefinition,"تعریف ماشین","MACHINE PROFILE"),
-        (ModuleKind.DesignIdentity,"شناسنامه طرح","DESIGN IDENTITY"),
-        (ModuleKind.AiEdit,"هوش مصنوعی","AI IMAGE EDIT"),
-        (ModuleKind.DesignEditor,"طراحی و ویرایش طرح","DESIGN EDITOR"),
-        (ModuleKind.Crop,"برش طرح","CROP"),
-        (ModuleKind.Repeat,"راپورت‌بندی","REPEAT"),
-        (ModuleKind.Report,"گزارش","REPORT"),
-        (ModuleKind.Resize,"تغییر اندازه","RESIZE"),
-        (ModuleKind.Colors,"مدیریت رنگ","PALETTE"),
-        (ModuleKind.Weaves,"بانک بافت پروژه","WEAVE LIBRARY"),
-        (ModuleKind.CreateWeave,"ساخت بافت","WEAVE DESIGNER"),
-        (ModuleKind.ApplyWeaves,"بافت‌ریزی رنگ‌ها","WEAVE MAPPING"),
-        (ModuleKind.AutoWeaves,"بافت‌ریزی خودکار","AUTO WEAVE"),
-        (ModuleKind.Selvedge,"کناره","SELVEDGES"),
-        (ModuleKind.Floats,"فلوت‌گیری","FLOAT CHECK"),
-        (ModuleKind.Tension,"تحلیل کشش","TENSION"),
-        (ModuleKind.Weft,"پودگذاری","BOX MOTION"),
-        (ModuleKind.Simulation,"شبیه‌سازی پارچه","SIMULATION"),
-        (ModuleKind.Machine,"خروجی ماشین","MACHINE OUTPUT"),
-        (ModuleKind.PeriodicFloats,"فلوت در راپورت مستقیم","PERIODIC FLOAT CHECK"),
-        (ModuleKind.MatchPalette,"تطبیق پالت مرجع","PALETTE MATCH"),
-        (ModuleKind.RectangleMask,"ماسک مستطیلی","RECTANGLE MASK"),
-        (ModuleKind.ApplyMask,"اعمال ماسک","APPLY MASK"),
-        (ModuleKind.BlankDesign,"بوم طرح خالی","BLANK CANVAS")
+        (ModuleKind.ExportData,"خروجی تصویر و جدول","ذخیرهٔ نقش و جدول رنگ"),
+        (ModuleKind.BinaryLoad,"بارگذاری فایل ماشین","ورود نقشهٔ دودویی"),
+        (ModuleKind.BinaryConvert,"تبدیل سیاه‌وسفید","ساخت نقشهٔ دودویی"),
+        (ModuleKind.SeamCheck,"بررسی درز راپورت","تحلیل پیوستگی لبه‌ها"),
+        (ModuleKind.Compare,"مقایسه دو طرح","نمایش اختلاف نسخه‌ها"),
+        (ModuleKind.QualityCheck,"کنترل کیفیت نقشه","بازبینی پیش از خروجی"),
+        (ModuleKind.Load,"طرح نقشه‌بیتی","ورود تصویر و صفحه"),
+        (ModuleKind.VectorLoad,"بارگذاری طرح برداری","ورود SVG و PDF"),
+        (ModuleKind.VectorDesign,"استودیو طراحی برداری","ویرایش مسیر و لایه"),
+        (ModuleKind.MachineDefinition,"تعریف ماشین","پروفایل ماشین پروژه"),
+        (ModuleKind.DesignIdentity,"شناسنامه طرح","مشخصات و یادداشت‌ها"),
+        (ModuleKind.AiEdit,"ویرایش تصویر هوشمند","تولید نسخهٔ تصویری با سرویس بیرونی"),
+        (ModuleKind.AiAdvisor,"مشاور هوشمند ژاکارد","پیشنهاد متنی با API سازگار با FCC"),
+        (ModuleKind.DesignEditor,"طراحی و ویرایش طرح","ویرایش پیکسلی و لایه‌ای"),
+        (ModuleKind.Crop,"برش طرح","تنظیم قاب و راپورت"),
+        (ModuleKind.Repeat,"راپورت‌بندی","تکرار و جابه‌جایی نقش"),
+        (ModuleKind.Report,"گزارش","خلاصهٔ پروژه و خروجی PDF"),
+        (ModuleKind.Resize,"تغییر اندازه","تنظیم ابعاد تصویر"),
+        (ModuleKind.Colors,"مدیریت رنگ","ساخت و کاهش پالت"),
+        (ModuleKind.Weaves,"بانک بافت پروژه","بافت‌های ذخیره‌شده"),
+        (ModuleKind.CreateWeave,"ساخت بافت","رسم شبکهٔ تار و پود"),
+        (ModuleKind.ApplyWeaves,"بافت‌ریزی رنگ‌ها","تخصیص بافت به پالت"),
+        (ModuleKind.AutoWeaves,"بافت‌ریزی خودکار","نگاشت چندرنگ و بافت"),
+        (ModuleKind.Selvedge,"کناره","تعریف بافت کناره‌ها"),
+        (ModuleKind.Floats,"فلوت‌گیری","تحلیل طول شناوری"),
+        (ModuleKind.Tension,"تحلیل کشش","نمایش اختلاف نسبی تار"),
+        (ModuleKind.Weft,"پودگذاری","توالی و فرمان پود"),
+        (ModuleKind.Simulation,"شبیه‌سازی پارچه","پیش‌نمایش نخ و بافت"),
+        (ModuleKind.Machine,"خروجی ماشین","ساخت فایل نقشهٔ ماشین"),
+        (ModuleKind.PeriodicFloats,"فلوت در راپورت مستقیم","تحلیل مرز تکرار"),
+        (ModuleKind.MatchPalette,"تطبیق پالت مرجع","نگاشت رنگ به مرجع"),
+        (ModuleKind.RectangleMask,"ماسک مستطیلی","ساخت محدودهٔ انتخاب"),
+        (ModuleKind.ApplyMask,"اعمال ماسک","ترکیب ماسک و تصویر"),
+        (ModuleKind.BlankDesign,"بوم طرح خالی","شروع طراحی از صفر")
     };
     private static (ModuleKind kind, string name, string subtitle) Spec(ModuleKind kind) => Types.Single(t => t.kind == kind);
     private static Brush Brush(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
     private static Brush ResourceBrush(string key) => (Brush)Application.Current.FindResource(key);
-    private static Brush NodeBackground(ModuleKind kind) => ResourceBrush("GraphNode");
+    private static Brush NodeBackground(ModuleKind kind) => ResourceBrush(IsSource(kind) ? SourceBackgroundKey(kind) : "GraphNode");
+    private static string SourceBackgroundKey(ModuleKind kind) => kind switch
+    {
+        ModuleKind.Load or ModuleKind.VectorLoad or ModuleKind.BinaryLoad => "GraphSourceImage",
+        ModuleKind.Weaves or ModuleKind.CreateWeave => "GraphSourceWeave",
+        ModuleKind.BlankDesign => "GraphSourceBlank",
+        ModuleKind.VectorDesign => "GraphSourceDesign",
+        ModuleKind.MachineDefinition => "GraphSourceMachine",
+        _ => "GraphSourceDefault"
+    };
+    private static bool IsSource(ModuleKind kind) => ModuleGraph.Inputs(kind).Count == 0;
+    private static string ModuleGroup(ModuleKind kind) => kind switch
+    {
+        ModuleKind.Load or ModuleKind.VectorLoad or ModuleKind.BinaryLoad or ModuleKind.BinaryConvert or ModuleKind.BlankDesign or ModuleKind.Resize or ModuleKind.Crop => "ورودی و آماده‌سازی",
+        ModuleKind.DesignEditor or ModuleKind.VectorDesign or ModuleKind.AiEdit or ModuleKind.AiAdvisor or ModuleKind.Colors or ModuleKind.MatchPalette or ModuleKind.Compare or ModuleKind.Repeat or ModuleKind.RectangleMask or ModuleKind.ApplyMask => "طراحی و رنگ",
+        ModuleKind.Weaves or ModuleKind.CreateWeave or ModuleKind.ApplyWeaves or ModuleKind.AutoWeaves or ModuleKind.Selvedge or ModuleKind.Weft => "ساخت و تنظیم بافت",
+        ModuleKind.Floats or ModuleKind.PeriodicFloats or ModuleKind.Tension or ModuleKind.SeamCheck or ModuleKind.QualityCheck => "تحلیل و کنترل",
+        _ => "ماشین و خروجی"
+    };
+    private static readonly string[] ModuleGroupOrder = { "ورودی و آماده‌سازی", "طراحی و رنگ", "ساخت و تنظیم بافت", "تحلیل و کنترل", "ماشین و خروجی" };
     private static Brush NodeForeground(ModuleKind kind) => ResourceBrush("PrimaryText");
     public ModuleWindow()
     {
         InitializeComponent();
         GraphScroll.SizeChanged+=(_,_)=>ResizeGraphCanvasToContent();
         ModuleLibraryScroll.SizeChanged+=(_,_)=>{UpdateModuleTileSizes();UpdateLibraryScrollButtons();};
-        AlertAnimations.Click+=(_,_)=>RenderSelection(); preferences=UserPreferences.Load(); ThemeManager.Apply(preferences.Theme,false);
+        AlertAnimations.Click+=(_,_)=>RenderSelection();
+        preferences=UserPreferences.Load();
+        foreach(string item in preferences.FavoriteModules) if(Enum.TryParse(item,out ModuleKind kind) && Enum.IsDefined(kind))favorites.Add(kind);
+        aiEndpoint=preferences.AiImageEndpoint; aiModel=preferences.AiImageModel;
+        advisorEndpoint=preferences.AiAdvisorEndpoint; advisorModel=preferences.AiAdvisorModel;
+        ThemeManager.Apply(preferences.Theme,false);
         RefreshWorkspaceToolIcons();
         BuildLibrary(); CreateDefaultGraph(); dirty = false; RenderGraph(); Inspect(); UpdateTitle();
         Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(()=>{ResizeGraphCanvasToContent();UpdateNavigationScrollButtons();UpdateLibraryScrollButtons();}),System.Windows.Threading.DispatcherPriority.Loaded);
@@ -121,13 +153,21 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         if(!IsInitialized)return;
         double available=ModuleLibraryScroll.ViewportWidth>1 ? ModuleLibraryScroll.ViewportWidth : ModuleLibraryScroll.ActualWidth;
         if(!double.IsFinite(available) || available<32)return;
-        // UniformGrid gives each of two columns half the viewport. Account for the card's
-        // eight-pixel outer margin so its visible surface is genuinely square at any width.
+        // Group headers span the library; module actions remain in evenly sized two-column tiles.
         double size=Math.Max(64,Math.Floor((available-16)/2));
-        foreach(var card in ModuleLibrary.Children.OfType<Border>())
+        foreach(var card in Descendants(ModuleLibrary).OfType<Border>().Where(item=>Equals(item.Tag,"module-tile")))
         {
             if(Math.Abs(card.Width-size)>.5)card.Width=size;
             if(Math.Abs(card.Height-size)>.5)card.Height=size;
+        }
+    }
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+        {
+            var child=VisualTreeHelper.GetChild(root,i);
+            yield return child;
+            foreach(var nested in Descendants(child))yield return nested;
         }
     }
     private void NavigationScrollUp_Click(object sender,RoutedEventArgs e) => NavigationScrollViewer.ScrollToVerticalOffset(Math.Max(0,NavigationScrollViewer.VerticalOffset-96));
@@ -163,7 +203,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private void LibraryToggle_Click(object sender,RoutedEventArgs e) { bool open=LibraryPanel.Visibility==Visibility.Visible; LibraryPanel.Visibility=open ? Visibility.Collapsed : Visibility.Visible; LibraryColumn.Width=new GridLength(open ? 0 : 300); ResizeGraphCanvasToContent(); }
     private void FitAll_Click(object sender,RoutedEventArgs e)
     {
-        if(graph.Nodes.Count==0)return; double left=graph.Nodes.Min(n=>n.X), top=graph.Nodes.Min(n=>n.Y), right=graph.Nodes.Max(n=>n.X+NodeDiameter), bottom=graph.Nodes.Max(n=>n.Y+NodeDiameter);
+        if(graph.Nodes.Count==0)return; double left=graph.Nodes.Min(n=>n.X), top=graph.Nodes.Min(n=>n.Y), right=graph.Nodes.Max(n=>n.X+NodeVisualWidth), bottom=graph.Nodes.Max(n=>n.Y+NodeDiameter);
         double vw=GraphScroll.ViewportWidth, vh=GraphScroll.ViewportHeight; if(vw<=0 || vh<=0)return;
         SetZoom(Math.Min((vw-50)/Math.Max(1,right-left),(vh-50)/Math.Max(1,bottom-top))); GraphScroll.UpdateLayout(); GraphScroll.ScrollToHorizontalOffset(Math.Max(0,(left+right)*zoom/2-vw/2)); GraphScroll.ScrollToVerticalOffset(Math.Max(0,(top+bottom)*zoom/2-vh/2));
     }
@@ -174,7 +214,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         double viewportHeight=GraphScroll.ViewportHeight>0 ? GraphScroll.ViewportHeight : GraphScroll.ActualHeight;
         if(!double.IsFinite(viewportWidth) || viewportWidth<0)viewportWidth=0;
         if(!double.IsFinite(viewportHeight) || viewportHeight<0)viewportHeight=0;
-        double right=graph.Nodes.Select(n=>n.X+NodeDiameter)
+        double right=graph.Nodes.Select(n=>n.X+NodeVisualWidth)
             .Concat(graph.Annotations.Select(a=>a.X+a.Width)).DefaultIfEmpty(0).Max();
         double bottom=graph.Nodes.Select(n=>n.Y+NodeDiameter)
             .Concat(graph.Annotations.Select(a=>a.Y+a.Height)).DefaultIfEmpty(0).Max();
@@ -191,12 +231,107 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     }
     private void ConfigureAi()
     {
-        var dialog=new Window { Title="تنظیم اتصال هوش مصنوعی",Width=620,Height=440,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,FlowDirection=FlowDirection.RightToLeft };dialog.SetResourceReference(BackgroundProperty,"Surface");
-        var panel=new StackPanel {Margin=new Thickness(20)};panel.Children.Add(new TextBlock {Text="نشانی سازگار با OpenAI Images Edits (فقط HTTPS):",TextWrapping=TextWrapping.Wrap});
-        var endpoint=new TextBox {Text=aiEndpoint,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(0,5,0,10),Padding=new Thickness(6)};panel.Children.Add(endpoint);panel.Children.Add(new TextBlock {Text="نام مدل:"});var model=new TextBox {Text=aiModel,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(0,5,0,10),Padding=new Thickness(6)};panel.Children.Add(model);
-        panel.Children.Add(new TextBlock {Text="کلید اتصال (فقط در حافظهٔ این اجرا؛ خالی = متغیر محیطی):",TextWrapping=TextWrapping.Wrap});var key=new PasswordBox {Margin=new Thickness(0,5,0,10),Padding=new Thickness(6),MaxLength=4096};panel.Children.Add(key);
-        panel.Children.Add(new TextBlock {Text="کلید و تصویر به نشانی انتخاب‌شده ارسال می‌شوند. تنها از سرویس مورد اعتماد استفاده کنید. کلید در فایل پروژه ذخیره نمی‌شود.",TextWrapping=TextWrapping.Wrap});
-        var ok=new Button {Content="اعمال تنظیمات و بستن",Margin=new Thickness(0,12,0,0)};panel.Children.Add(ok);ok.Click+=(_,_)=>{if(!Uri.TryCreate(endpoint.Text,UriKind.Absolute,out var uri) || uri.Scheme!=Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment) || string.IsNullOrWhiteSpace(model.Text) || model.Text.Length>100) {StudioDialogs.Show(dialog,"نشانی HTTPS یا نام مدل معتبر نیست.");return;} aiEndpoint=uri.ToString();aiModel=model.Text.Trim();aiKey=string.IsNullOrWhiteSpace(key.Password)?null:key.Password;dialog.DialogResult=true;};dialog.Content=panel;dialog.ShowDialog();
+        var dialog=new Window
+        {
+            Title="اتصال‌های هوش مصنوعی",
+            Width=720,
+            Height=760,
+            MinWidth=600,
+            MinHeight=580,
+            Owner=this,
+            WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            FlowDirection=FlowDirection.RightToLeft
+        };
+        dialog.SetResourceReference(BackgroundProperty,"Surface");
+        dialog.SetResourceReference(ForegroundProperty,"PrimaryText");
+        var root=new DockPanel {Margin=new Thickness(18)};
+        var footer=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0)};
+        var save=new Button {Content="ذخیرهٔ اتصال‌ها",Padding=new Thickness(16,8,16,8),Margin=new Thickness(4),IsDefault=true};
+        var cancel=new Button {Content="انصراف",Padding=new Thickness(16,8,16,8),Margin=new Thickness(4),IsCancel=true};
+        footer.Children.Add(save);footer.Children.Add(cancel);DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
+        var form=new StackPanel {Margin=new Thickness(2)};
+        TextBlock Note(string text) => new() {Text=text,TextWrapping=TextWrapping.Wrap,Foreground=ResourceBrush("Muted"),Margin=new Thickness(4,3,4,8),FontSize=11};
+        TextBox TextField(string value,bool technical=false) => new()
+        {
+            Text=value,
+            FlowDirection=technical ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+            Padding=new Thickness(8,6,8,6),
+            Margin=new Thickness(3,3,3,8),
+            MinHeight=36,
+            HorizontalAlignment=HorizontalAlignment.Stretch
+        };
+        void AddField(string label,Control input)
+        {
+            form.Children.Add(new TextBlock {Text=label,FontWeight=FontWeights.SemiBold,Margin=new Thickness(5,5,5,0)});
+            form.Children.Add(input);
+        }
+
+        form.Children.Add(new TextBlock {Text="ویرایش تصویر با OpenAI",FontSize=16,FontWeight=FontWeights.Bold,Margin=new Thickness(4,5,4,3)});
+        form.Children.Add(Note("این مسیر خروجی تصویری می‌سازد و برای سرویس پولی طراحی شده است. در هر ارسال، پیش از شبکه رضایت جداگانه گرفته می‌شود."));
+        var imageEndpoint=TextField(aiEndpoint,true);AddField("نشانی کامل Images Edits (HTTPS)",imageEndpoint);
+        var imageModel=TextField(aiModel,true);AddField("شناسهٔ مدل",imageModel);
+        var imageKey=new PasswordBox {Padding=new Thickness(8,6,8,6),Margin=new Thickness(3,3,3,8),MinHeight=36,MaxLength=4096};
+        AddField("کلید این اجرا (خالی = متغیر OPENAI_API_KEY)",imageKey);
+        form.Children.Add(new Border {Height=1,Background=ResourceBrush("Border"),Margin=new Thickness(4,8,4,10)});
+
+        form.Children.Add(new TextBlock {Text="مشاور طراحی با FCC (OpenAI-compatible)",FontSize=16,FontWeight=FontWeights.Bold,Margin=new Thickness(4,5,4,3)});
+        form.Children.Add(Note("پیش‌فرض، FCC محلی روی همین رایانه است. اتصال از APIهای استاندارد مدل پیام استفاده می‌کند؛ FCC باید جداگانه نصب و اجرا شود. برای سرویس راه‌دور فقط HTTPS مجاز است."));
+        var advisorEndpointField=TextField(advisorEndpoint,true);AddField("نشانی پایهٔ API (معمولاً /v1)",advisorEndpointField);
+        var advisorModelField=new ComboBox {IsEditable=true,Text=advisorModel,FlowDirection=FlowDirection.LeftToRight,Padding=new Thickness(7),Margin=new Thickness(3,3,3,8),MinHeight=36};
+        AddField("شناسهٔ مدل",advisorModelField);
+        var advisorKey=new PasswordBox {Padding=new Thickness(8,6,8,6),Margin=new Thickness(3,3,3,8),MinHeight=36,MaxLength=4096};
+        AddField("کلید این اجرا (خالی = متغیر FCC_API_KEY یا سرویس محلی بدون کلید)",advisorKey);
+        var discoverRow=new DockPanel {FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(3,0,3,6)};
+        var discover=new Button {Content="خواندن فهرست مدل‌ها",Padding=new Thickness(12,6,12,6),MinHeight=34};
+        var discoveryStatus=new TextBlock {Text="فهرست مدل‌ها فقط پس از درخواست شما خوانده می‌شود.",Foreground=ResourceBrush("Muted"),VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,8,0)};
+        DockPanel.SetDock(discover,Dock.Right);discoverRow.Children.Add(discover);discoverRow.Children.Add(discoveryStatus);form.Children.Add(discoverRow);
+        discover.Click+=async (_,_)=>
+        {
+            discover.IsEnabled=false;discoveryStatus.Text="در حال دریافت فهرست مدل‌ها…";
+            try
+            {
+                var models=await AiDesignAdvisor.ListModelsAsync(advisorEndpointField.Text,SecretOrEnvironment(advisorKey,"FCC_API_KEY"));
+                advisorModelField.ItemsSource=models;
+                if(string.IsNullOrWhiteSpace(advisorModelField.Text) && models.Count>0)advisorModelField.Text=models[0];
+                discoveryStatus.Text=models.Count==0 ? "مدلی با قالب messages پیدا نشد؛ شناسه را دستی وارد کنید." : $"{models.Count} مدل در دسترس است.";
+            }
+            catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
+            {
+                discoveryStatus.Text="دریافت مدل‌ها ناموفق بود: "+ex.Message;
+            }
+            finally {discover.IsEnabled=true;}
+        };
+        form.Children.Add(Note("هر درخواست مشاور تصویر طرح را به نشانی انتخاب‌شده می‌فرستد. اگر FCC به provider ابری متصل باشد، provider نیز ممکن است تصویر و متن را دریافت کند؛ پیش از ارسال مسیر و سیاست دادهٔ آن را بررسی کنید. خروجی صرفاً پیشنهاد طراحی است، نه فایل ماشین یا تأیید سازگاری صنعتی."));
+        var scroll=new ScrollViewer {Content=form,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        root.Children.Add(scroll);dialog.Content=root;
+        save.Click+=(_,_)=>
+        {
+            try
+            {
+                if(!Uri.TryCreate(imageEndpoint.Text.Trim(),UriKind.Absolute,out var imageUri) || imageUri.Scheme!=Uri.UriSchemeHttps || !string.IsNullOrEmpty(imageUri.UserInfo) || !string.IsNullOrEmpty(imageUri.Fragment) || string.IsNullOrWhiteSpace(imageModel.Text) || imageModel.Text.Length>100)
+                    throw new ArgumentException("نشانی HTTPS یا شناسهٔ مدل ویرایش تصویر معتبر نیست.");
+                string imageModelValue=imageModel.Text.Trim();
+                string advisorModelValue=advisorModelField.Text.Trim();
+                if(advisorModelValue.Length>200)throw new ArgumentException("شناسهٔ مدل مشاور بیش از ۲۰۰ نویسه است.");
+                _=AiDesignAdvisor.ValidateBaseUrl(advisorEndpointField.Text);
+                aiEndpoint=imageUri.ToString();aiModel=imageModelValue;aiKey=string.IsNullOrWhiteSpace(imageKey.Password)?null:imageKey.Password;
+                advisorEndpoint=advisorEndpointField.Text.Trim().TrimEnd('/');advisorModel=advisorModelValue;advisorKey=string.IsNullOrWhiteSpace(advisorKey.Password)?null:advisorKey.Password;
+                preferences.AiImageEndpoint=aiEndpoint;preferences.AiImageModel=aiModel;
+                preferences.AiAdvisorEndpoint=advisorEndpoint;preferences.AiAdvisorModel=advisorModel;
+                preferences.Save();
+                dialog.DialogResult=true;
+            }
+            catch(Exception ex) when(ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                StudioDialogs.Show(dialog,ex.Message,"تنظیم اتصال",MessageBoxButton.OK,MessageBoxImage.Warning);
+            }
+        };
+        dialog.ShowDialog();
+    }
+    private static string? SecretOrEnvironment(PasswordBox control,string variable)
+    {
+        string secret=control.Password;
+        return string.IsNullOrWhiteSpace(secret) ? Environment.GetEnvironmentVariable(variable) : secret;
     }
     private void OnThemeChanged(object? sender, EventArgs e) { RefreshSettingsIcon(); BuildLibrary(); RenderGraph(); }
     private void ModuleSearchBox_TextChanged(object sender,TextChangedEventArgs e) => BuildLibrary();
@@ -205,58 +340,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         ModuleLibrary.Children.Clear();
         string query=ModuleSearchBox?.Text?.Trim() ?? "";
         var visibleTypes=Types.Where(type=>!preferences.HiddenModules.Contains(type.kind.ToString()) &&
-            (query.Length==0 || type.name.Contains(query,StringComparison.CurrentCultureIgnoreCase) || type.subtitle.Contains(query,StringComparison.OrdinalIgnoreCase))).ToArray();
-        foreach(var type in visibleTypes)
-        {
-            ModuleKind kind=type.kind;
-            bool wasDragged=false;
-            var tile=new Border {Width=128,Height=128,Margin=new Thickness(4),Background=ResourceBrush("GraphNode"),
-                BorderBrush=ResourceBrush("Border"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),
-                ClipToBounds=true,SnapsToDevicePixels=true};
-            var surface=new Grid {FlowDirection=FlowDirection.LeftToRight,ClipToBounds=true};
-            var content=new StackPanel {VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Stretch,
-                FlowDirection=FlowDirection.RightToLeft,IsHitTestVisible=false,Margin=new Thickness(3,10,3,3)};
-            content.Children.Add(ModuleIcons.Create(kind,40));
-            content.Children.Add(new TextBlock {Text=type.name,FontSize=12,FontWeight=FontWeights.SemiBold,
-                Foreground=ResourceBrush("PrimaryText"),TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,
-                MaxHeight=40,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(1,6,1,0)});
-            var addButton=new Button {Content=content,Style=(Style)FindResource("ModuleTileButton"),
-                Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,BorderThickness=new Thickness(0),
-                FlowDirection=FlowDirection.LeftToRight,ToolTip="کلیک یا کشیدن: افزودن "+type.name,Tag=kind};
-            System.Windows.Automation.AutomationProperties.SetName(addButton,"افزودن "+type.name);
-            addButton.MouseEnter+=(_,_)=>{tile.Background=ResourceBrush("ButtonBackground");tile.BorderBrush=ResourceBrush("Accent");};
-            addButton.MouseLeave+=(_,_)=>{tile.Background=ResourceBrush("GraphNode");tile.BorderBrush=ResourceBrush("Border");};
-            addButton.Click+=(_,_)=>{if(wasDragged)return;if(!busy)AddModule(kind,60+(graph.Nodes.Count%6)*250,80+(graph.Nodes.Count/6)*200);};
-            addButton.PreviewMouseLeftButtonDown+=(_,e)=>{wasDragged=false;libraryDragStart=e.GetPosition(addButton);};
-            addButton.PreviewMouseMove+=(_,e)=>
-            {
-                if(busy || wasDragged || e.LeftButton!=MouseButtonState.Pressed)return;
-                var p=e.GetPosition(addButton);
-                if(Math.Abs(p.X-libraryDragStart.X)<SystemParameters.MinimumHorizontalDragDistance && Math.Abs(p.Y-libraryDragStart.Y)<SystemParameters.MinimumVerticalDragDistance)return;
-                wasDragged=true;addButton.ReleaseMouseCapture();
-                var data=new DataObject("JacquardModuleKind",kind.ToString());data.SetData("JacquardDragToken",Guid.NewGuid().ToString());
-                DragDrop.DoDragDrop(addButton,data,DragDropEffects.Copy);e.Handled=true;
-            };
-            surface.Children.Add(addButton);
-
-            var help=new Button {Content=StudioIconCatalog.CreateTool("help",15,ResourceBrush("IconGlyph")),Style=(Style)FindResource("ModuleCornerButton"),Width=26,Height=26,Margin=new Thickness(5),
-                HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
-                ToolTip="راهنمای "+type.name};
-            System.Windows.Automation.AutomationProperties.SetName(help,"راهنمای "+type.name);
-            help.Click+=(_,e)=>{e.Handled=true;ShowModuleHelp(kind);};
-            Panel.SetZIndex(help,2);surface.Children.Add(help);
-            if(kind==ModuleKind.AiEdit)
-            {
-                var configure=new Button {Content=StudioIconCatalog.CreateTool("settings",15,ResourceBrush("IconGlyph")),
-                    Style=(Style)FindResource("ModuleCornerButton"),Width=26,Height=26,Margin=new Thickness(5),
-                    HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,ToolTip="تنظیم اتصال هوش مصنوعی"};
-                System.Windows.Automation.AutomationProperties.SetName(configure,"تنظیم اتصال هوش مصنوعی");
-                configure.Click+=(_,e)=>{e.Handled=true;if(!busy)ConfigureAi();};
-                Panel.SetZIndex(configure,2);surface.Children.Add(configure);
-            }
-            tile.Child=surface;
-            ModuleLibrary.Children.Add(tile);
-        }
+            (query.Length==0 || type.name.Contains(query,StringComparison.CurrentCultureIgnoreCase) || type.subtitle.Contains(query,StringComparison.OrdinalIgnoreCase) || ModuleGroup(type.kind).Contains(query,StringComparison.CurrentCultureIgnoreCase))).ToArray();
         if(visibleTypes.Length==0)
         {
             ModuleLibrary.Children.Add(new TextBlock
@@ -266,7 +350,204 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 Margin=new Thickness(12,22,12,12),FontSize=11
             });
         }
+        else
+        {
+            var favoriteTypes=visibleTypes.Where(type=>favorites.Contains(type.kind)).ToArray();
+            AddLibraryGroup("نشان‌شده‌ها",favoriteTypes,query);
+            foreach(string group in ModuleGroupOrder)
+            {
+                var entries=visibleTypes.Where(type=>!favorites.Contains(type.kind) && ModuleGroup(type.kind)==group).ToArray();
+                AddLibraryGroup(group,entries,query);
+            }
+        }
         Dispatcher.BeginInvoke(new Action(()=>{UpdateModuleTileSizes();UpdateLibraryScrollButtons();}),System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+    private void AddLibraryGroup(string groupTitle,(ModuleKind kind,string name,string subtitle)[] entries,string query)
+    {
+        if(entries.Length==0)return;
+        bool collapsed=query.Length==0 && collapsedModuleGroups.Contains(groupTitle);
+        var title=new TextBlock
+        {
+            Text=groupTitle,
+            FontSize=12,
+            FontWeight=FontWeights.SemiBold,
+            Foreground=ResourceBrush("PrimaryText"),
+            VerticalAlignment=VerticalAlignment.Center
+        };
+        var count=new TextBlock
+        {
+            Text=entries.Length.ToString(),
+            FontSize=10,
+            Foreground=ResourceBrush("Muted"),
+            VerticalAlignment=VerticalAlignment.Center,
+            Margin=new Thickness(8,0,0,0)
+        };
+        var disclosure=new TextBlock
+        {
+            Text=collapsed ? "＋" : "−",
+            FontSize=14,
+            FontWeight=FontWeights.Bold,
+            Foreground=ResourceBrush("Accent"),
+            VerticalAlignment=VerticalAlignment.Center,
+            Margin=new Thickness(0,0,5,0)
+        };
+        var headerContent=new DockPanel {FlowDirection=FlowDirection.RightToLeft};
+        DockPanel.SetDock(disclosure,Dock.Right);headerContent.Children.Add(disclosure);
+        DockPanel.SetDock(count,Dock.Left);headerContent.Children.Add(count);
+        headerContent.Children.Add(title);
+        var header=new Button
+        {
+            Content=headerContent,
+            HorizontalContentAlignment=HorizontalAlignment.Stretch,
+            Padding=new Thickness(9,7,9,7),
+            Margin=new Thickness(2,8,2,3),
+            MinHeight=36,
+            Background=ResourceBrush("GraphHeader"),
+            BorderBrush=ResourceBrush("Border"),
+            BorderThickness=new Thickness(1),
+            Cursor=Cursors.Hand,
+            ToolTip="جمع یا بازکردن گروه ماژول‌ها"
+        };
+        System.Windows.Automation.AutomationProperties.SetName(header,"گروه "+groupTitle+"، "+entries.Length+" ماژول");
+        header.Click+=(_,_)=>
+        {
+            if(collapsedModuleGroups.Contains(groupTitle))collapsedModuleGroups.Remove(groupTitle);
+            else collapsedModuleGroups.Add(groupTitle);
+            BuildLibrary();
+        };
+        ModuleLibrary.Children.Add(header);
+        if(collapsed)return;
+        var tiles=new UniformGrid {Columns=2,FlowDirection=FlowDirection.RightToLeft};
+        foreach(var entry in entries)tiles.Children.Add(BuildLibraryTile(entry));
+        ModuleLibrary.Children.Add(tiles);
+    }
+    private Border BuildLibraryTile((ModuleKind kind,string name,string subtitle) type)
+    {
+        ModuleKind kind=type.kind;
+        bool wasDragged=false;
+        bool isFavorite=favorites.Contains(kind);
+        var tile=new Border
+        {
+            Tag="module-tile",
+            Width=128,
+            Height=128,
+            Margin=new Thickness(4),
+            Background=ResourceBrush("GraphNode"),
+            BorderBrush=ResourceBrush("Border"),
+            BorderThickness=new Thickness(1),
+            CornerRadius=new CornerRadius(12),
+            ClipToBounds=true,
+            SnapsToDevicePixels=true
+        };
+        var surface=new Grid {FlowDirection=FlowDirection.LeftToRight,ClipToBounds=true};
+        var content=new StackPanel
+        {
+            VerticalAlignment=VerticalAlignment.Center,
+            HorizontalAlignment=HorizontalAlignment.Stretch,
+            FlowDirection=FlowDirection.RightToLeft,
+            IsHitTestVisible=false,
+            Margin=new Thickness(3,10,3,3)
+        };
+        content.Children.Add(ModuleIcons.Create(kind,40));
+        content.Children.Add(new TextBlock
+        {
+            Text=type.name,
+            FontSize=12,
+            FontWeight=FontWeights.SemiBold,
+            Foreground=ResourceBrush("PrimaryText"),
+            TextAlignment=TextAlignment.Center,
+            TextWrapping=TextWrapping.Wrap,
+            MaxHeight=40,
+            TextTrimming=TextTrimming.CharacterEllipsis,
+            Margin=new Thickness(1,6,1,0)
+        });
+        var addButton=new Button
+        {
+            Content=content,
+            Style=(Style)FindResource("ModuleTileButton"),
+            Background=Brushes.Transparent,
+            BorderBrush=Brushes.Transparent,
+            BorderThickness=new Thickness(0),
+            FlowDirection=FlowDirection.LeftToRight,
+            ToolTip="کلیک یا کشیدن برای افزودن «"+type.name+"» · "+type.subtitle,
+            Tag=kind
+        };
+        System.Windows.Automation.AutomationProperties.SetName(addButton,"افزودن "+type.name);
+        addButton.MouseEnter+=(_,_)=>{tile.Background=ResourceBrush("ButtonBackground");tile.BorderBrush=ResourceBrush("Accent");};
+        addButton.MouseLeave+=(_,_)=>{tile.Background=ResourceBrush("GraphNode");tile.BorderBrush=ResourceBrush("Border");};
+        addButton.Click+=(_,_)=>{if(wasDragged)return;if(!busy)AddModule(kind,60+(graph.Nodes.Count%4)*300,80+(graph.Nodes.Count/4)*170);};
+        addButton.PreviewMouseLeftButtonDown+=(_,e)=>{wasDragged=false;libraryDragStart=e.GetPosition(addButton);};
+        addButton.PreviewMouseMove+=(_,e)=>
+        {
+            if(busy || wasDragged || e.LeftButton!=MouseButtonState.Pressed)return;
+            var p=e.GetPosition(addButton);
+            if(Math.Abs(p.X-libraryDragStart.X)<SystemParameters.MinimumHorizontalDragDistance && Math.Abs(p.Y-libraryDragStart.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+            wasDragged=true;addButton.ReleaseMouseCapture();
+            var data=new DataObject("JacquardModuleKind",kind.ToString());data.SetData("JacquardDragToken",Guid.NewGuid().ToString());
+            DragDrop.DoDragDrop(addButton,data,DragDropEffects.Copy);e.Handled=true;
+        };
+        surface.Children.Add(addButton);
+
+        var help=new Button
+        {
+            Content=StudioIconCatalog.CreateTool("help",15,ResourceBrush("IconGlyph")),
+            Style=(Style)FindResource("ModuleCornerButton"),
+            Width=26,Height=26,Margin=new Thickness(5),
+            HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
+            ToolTip="راهنمای "+type.name
+        };
+        System.Windows.Automation.AutomationProperties.SetName(help,"راهنمای "+type.name);
+        help.Click+=(_,e)=>{e.Handled=true;ShowModuleHelp(kind);};
+        Panel.SetZIndex(help,2);surface.Children.Add(help);
+
+        var favorite=new Button
+        {
+            Content=StudioIconCatalog.CreateTool("favorites",15,ResourceBrush(isFavorite ? "Accent" : "Muted")),
+            Style=(Style)FindResource("ModuleCornerButton"),
+            Width=26,Height=26,Margin=new Thickness(5),
+            HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,
+            Background=isFavorite ? ResourceBrush("GraphSelectedItem") : ResourceBrush("HeaderBackground"),
+            ToolTip=isFavorite ? "حذف از نشان‌شده‌ها" : "افزودن به نشان‌شده‌ها"
+        };
+        System.Windows.Automation.AutomationProperties.SetName(favorite,isFavorite ? "حذف "+type.name+" از نشان‌شده‌ها" : "افزودن "+type.name+" به نشان‌شده‌ها");
+        favorite.Click+=(_,e)=>{e.Handled=true;ToggleFavorite(kind);};
+        Panel.SetZIndex(favorite,2);surface.Children.Add(favorite);
+
+        if(kind is ModuleKind.AiEdit or ModuleKind.AiAdvisor)
+        {
+            var configure=new Button
+            {
+                Content=StudioIconCatalog.CreateTool("settings",15,ResourceBrush("IconGlyph")),
+                Style=(Style)FindResource("ModuleCornerButton"),
+                Width=26,Height=26,Margin=new Thickness(5),
+                HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,
+                ToolTip="تنظیم اتصال هوش مصنوعی"
+            };
+            System.Windows.Automation.AutomationProperties.SetName(configure,"تنظیم اتصال هوش مصنوعی");
+            configure.Click+=(_,e)=>{e.Handled=true;if(!busy)ConfigureAi();};
+            Panel.SetZIndex(configure,2);surface.Children.Add(configure);
+        }
+        tile.Child=surface;
+        return tile;
+    }
+    private void ToggleFavorite(ModuleKind kind)
+    {
+        bool wasFavorite=favorites.Contains(kind);
+        try
+        {
+            if(wasFavorite)favorites.Remove(kind);else favorites.Add(kind);
+            preferences.FavoriteModules=favorites.Select(item=>item.ToString()).OrderBy(item=>item,StringComparer.Ordinal).ToList();
+            preferences.Save();
+            BuildLibrary();
+            Status.Text=wasFavorite ? "ماژول از نشان‌شده‌ها حذف شد." : "ماژول به نشان‌شده‌ها افزوده شد.";
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            if(wasFavorite)favorites.Add(kind);else favorites.Remove(kind);
+            preferences.FavoriteModules=favorites.Select(item=>item.ToString()).OrderBy(item=>item,StringComparer.Ordinal).ToList();
+            BuildLibrary();
+            StudioDialogs.Show(this,"ذخیرهٔ نشان‌شده‌ها ممکن نشد. "+ex.Message,"تنظیمات",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
     }
     private void AddModule(ModuleKind kind, double x, double y)
     {
@@ -276,7 +557,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private void GraphCanvas_DragOver(object sender, DragEventArgs e) { e.Effects = !busy && e.Data.GetDataPresent("JacquardModuleKind") ? DragDropEffects.Copy : DragDropEffects.None; e.Handled=true; }
     private void GraphCanvas_Drop(object sender, DragEventArgs e)
     {
-        if (!busy && e.Data.GetData("JacquardModuleKind") is string text && Enum.TryParse<ModuleKind>(text,out var kind) && Enum.IsDefined(kind)) { string? token=e.Data.GetData("JacquardDragToken") as string; if(token is not null && token!=acceptedDrag) {acceptedDrag=token; var p=e.GetPosition(NodeLayer); AddModule(kind,p.X-NodeDiameter/2,p.Y-NodeDiameter/2);} } e.Handled=true;
+        if (!busy && e.Data.GetData("JacquardModuleKind") is string text && Enum.TryParse<ModuleKind>(text,out var kind) && Enum.IsDefined(kind)) { string? token=e.Data.GetData("JacquardDragToken") as string; if(token is not null && token!=acceptedDrag) {acceptedDrag=token; var p=e.GetPosition(NodeLayer); AddModule(kind,p.X-NodeVisualWidth/2,p.Y-NodeDiameter/2);} } e.Handled=true;
     }
     private void ShowModuleHelp(ModuleKind kind)
     {
@@ -292,7 +573,8 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             ModuleKind.VectorDesign => "استودیوی مستقل طراحی SVG را باز کنید؛ منحنی‌های بزیه و گره‌ها، لایه‌ها، شکل‌ها و خروجی PNG/SVG را ویرایش کنید.",
             ModuleKind.MachineDefinition => "تعداد زه و شروع طرح و پود را تعیین و خروجی را به ورودی ماشین پودگذاری وصل کنید. برند به تنهایی قالب و قطبیت دستگاه را مشخص نمی‌کند.",
             ModuleKind.DesignIdentity => "فیلدهای عنوان و متن دلخواه را وارد کرده و به گزارش متصل کنید.",
-            ModuleKind.AiEdit => "تصویر و پرامپت فقط پس از تأیید به OpenAI ارسال می‌شود و خروجی در پروژه ذخیره می‌شود. کلید از متغیر محیطی خوانده می‌شود.",
+            ModuleKind.AiEdit => "ویرایش تصویر فقط پس از تأیید به Images Edits سازگار با HTTPS فرستاده می‌شود. کلید در حافظهٔ اجراست؛ خروجی در پروژه جاسازی می‌شود.",
+            ModuleKind.AiAdvisor => "تصویر را به مشاور متنی OpenAI-compatible وصل کنید. پیش از ارسال رضایت می‌گیرد؛ پیش‌فرض FCC روی همین رایانه است. پیشنهاد، خروجی ماشین نیست و باید توسط طراح بازبینی شود.",
             ModuleKind.AutoWeaves => "چند رنگ و چند بافت را انتخاب کنید؛ به ترتیب فهرست، جفت‌های یک‌به‌یک اختصاص می‌یابند و رنگ‌های باقی‌مانده نمایش داده می‌شوند.",
             ModuleKind.BlankDesign => "یک بوم رنگی با عرض و ارتفاع انتخابی بسازید و به ویرایشگر طرح وصل کنید.",
             ModuleKind.DesignEditor => "ویرایش پیکسلی با لایه، قلم، اشکال، انتخاب آزاد و مستطیلی، کپی، جابه‌جایی، کانتور و تصویر مرجع برای Tracing. با تغییر ورودی ویرایش باید دوباره تأیید شود.",
@@ -318,9 +600,9 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     }
     private void CreateDefaultGraph()
     {
-        selectedWire=null; failedNodes.Clear(); graph = new ModuleGraph(); var load=graph.Add(ModuleKind.Load,50,86); var resize=graph.Add(ModuleKind.Resize,195,86); var colors=graph.Add(ModuleKind.Colors,340,86);
-        var weaves=graph.Add(ModuleKind.Weaves,340,250); var apply=graph.Add(ModuleKind.ApplyWeaves,485,86); var floats=graph.Add(ModuleKind.Floats,630,86); var tension=graph.Add(ModuleKind.Tension,775,86);
-        var weft=graph.Add(ModuleKind.Weft,920,86); var machine=graph.Add(ModuleKind.Machine,1065,86); var simulation=graph.Add(ModuleKind.Simulation,1065,250);
+        selectedWire=null; failedNodes.Clear(); graph = new ModuleGraph(); var load=graph.Add(ModuleKind.Load,50,100); var resize=graph.Add(ModuleKind.Resize,360,100); var colors=graph.Add(ModuleKind.Colors,670,100);
+        var weaves=graph.Add(ModuleKind.Weaves,670,270); var apply=graph.Add(ModuleKind.ApplyWeaves,980,100); var floats=graph.Add(ModuleKind.Floats,1290,100); var tension=graph.Add(ModuleKind.Tension,1600,100);
+        var weft=graph.Add(ModuleKind.Weft,1910,100); var machine=graph.Add(ModuleKind.Machine,2220,100); var simulation=graph.Add(ModuleKind.Simulation,2220,270);
         weft.Machine = new MachineSetup(AbsoluteLayout:true,BoxEnabled:true,DesignStart:"1",WeftStart:"0",WeftCount:"1");
         foreach (var (a,b,port) in new[] { (load,resize,"image"),(resize,colors,"image"),(colors,apply,"palette"),(weaves,apply,"weaves"),(apply,floats,"fabric"),(floats,tension,"fabric"),(tension,weft,"fabric"),(weft,machine,"fabric"),(weft,simulation,"fabric") }) graph.Connect(a.Id,b.Id,port);
         selected = load.Id; connecting = null; projectPath = null; results = new Dictionary<Guid,ModuleValue>();
@@ -374,37 +656,203 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         UpdateStatusMetadata();
         ResizeGraphCanvasToContent();
         DrawAnnotations();
+        cards.Clear(); nodeShapes.Clear();
         foreach (var node in graph.Nodes)
         {
-            var spec=Spec(node.Kind); var card=new Border { Width=NodeDiameter,Height=NodeDiameter,Background=NodeBackground(node.Kind),CornerRadius=new CornerRadius(16),Cursor=Cursors.Hand,ToolTip="انتخاب و جابه‌جایی ماژول؛ دوبار کلیک برای تنظیمات" };
-            System.Windows.Automation.AutomationProperties.SetName(card,string.IsNullOrWhiteSpace(node.Label)?spec.name:node.Label);
-            var inner=new Grid();
-            var title=new StackPanel {HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Width=NodeDiameter-8,IsHitTestVisible=false};
-            title.Children.Add(ModuleIcons.Create(node.Kind,70));
-            title.Children.Add(new TextBlock {Text=string.IsNullOrWhiteSpace(node.Label)?spec.name:node.Label,FlowDirection=FlowDirection.RightToLeft,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,MaxHeight=34,FontWeight=FontWeights.SemiBold,FontSize=10,Margin=new Thickness(0,3,0,0),TextTrimming=TextTrimming.CharacterEllipsis,Foreground=NodeForeground(node.Kind)});
-            inner.Children.Add(new Border {Background=Brushes.Transparent,Child=title});
-            card.Child=inner; Canvas.SetLeft(card,node.X); Canvas.SetTop(card,node.Y); NodeLayer.Children.Add(card); cards[node.Id]=card;
-            card.MouseLeftButtonDown+=(_,e)=>{
-                if(busy)return;if(connecting is Guid from && from!=node.Id){connecting=null;ConnectNodes(graph.Nodes.Single(n=>n.Id==from),node,null);e.Handled=true;return;}
-                selected=node.Id;if(selectedWire is not null){selectedWire=null;DrawWires();}if(e.ClickCount==2){dragging=null;RenderSelection();_=EditModuleAsync(node);e.Handled=true;return;}
-                dragging=node.Id;dragStart=e.GetPosition(NodeLayer);dragX=node.X;dragY=node.Y;card.CaptureMouse();RenderSelection();Inspect();e.Handled=true;
+            var spec = Spec(node.Kind);
+            var inputs = ModuleGraph.Inputs(node.Kind).ToArray();
+            var card = new Border
+            {
+                Width = NodeVisualWidth,
+                Height = NodeDiameter,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                ToolTip = "انتخاب و جابه‌جایی ماژول؛ دوبار کلیک برای تنظیمات"
             };
-            card.MouseMove+=(_,e)=>{
-                if(dragging!=node.Id || e.LeftButton!=MouseButtonState.Pressed)return;var now=e.GetPosition(NodeLayer);var target=NodeAt(now,node.Id);
-                if(target is null){node.X=Math.Clamp(dragX+now.X-dragStart.X,0,Math.Max(0,GraphCanvas.Width-NodeDiameter));node.Y=Math.Clamp(dragY+now.Y-dragStart.Y,0,Math.Max(0,GraphCanvas.Height-NodeDiameter));}
-                else {node.X=dragX;node.Y=dragY;}
-                Canvas.SetLeft(card,node.X);Canvas.SetTop(card,node.Y);ResizeGraphCanvasToContent();DrawWires();
-                if(target is not null){var line=new System.Windows.Shapes.Line {X1=dragX+NodeDiameter/2,Y1=dragY+NodeDiameter/2,X2=now.X,Y2=now.Y,Stroke=ResourceBrush("GraphSelection"),StrokeThickness=2,StrokeDashArray=new DoubleCollection {3,3},IsHitTestVisible=false};WireLayer.Children.Add(line);} };
-            card.MouseLeftButtonUp+=(_,e)=>{
-                if(dragging!=node.Id)return;var target=NodeAt(e.GetPosition(NodeLayer),node.Id);dragging=null;card.ReleaseMouseCapture();ResizeGraphCanvasToContent();
-                if(target is not null){node.X=dragX;node.Y=dragY;Canvas.SetLeft(card,node.X);Canvas.SetTop(card,node.Y);DrawWires();ConnectNodes(node,target,null);}
-                else if(node.X!=dragX || node.Y!=dragY){dirty=true;UpdateTitle();}e.Handled=true;
+            System.Windows.Automation.AutomationProperties.SetName(card, string.IsNullOrWhiteSpace(node.Label) ? spec.name : node.Label);
+
+            var content = new Grid { FlowDirection = FlowDirection.LeftToRight, IsHitTestVisible = false };
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var glyphWell = new Grid { Width = NodeIconSize, Height = NodeIconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            Shape shape;
+            if (inputs.Length == 0)
+                shape = new Ellipse { Width = NodeIconSize, Height = NodeIconSize };
+            else if (inputs.Length > 1)
+                shape = new Polygon
+                {
+                    Width = NodeIconSize,
+                    Height = NodeIconSize,
+                    Points = new PointCollection { new(15, 1), new(61, 1), new(75, 20), new(61, 75), new(15, 75), new(1, 55) }
+                };
+            else
+                shape = new System.Windows.Shapes.Path
+                {
+                    Width = NodeIconSize,
+                    Height = NodeIconSize,
+                    Data = new RectangleGeometry(new Rect(1, 1, NodeIconSize - 2, NodeIconSize - 2), 16, 16),
+                    Stretch = Stretch.Fill
+                };
+            shape.Fill = NodeBackground(node.Kind);
+            shape.Stroke = ResourceBrush("Border");
+            shape.StrokeThickness = 2;
+            shape.SnapsToDevicePixels = true;
+            glyphWell.Children.Add(shape);
+            var icon = ModuleIcons.Create(node.Kind, 39);
+            glyphWell.Children.Add(icon);
+            content.Children.Add(glyphWell);
+            nodeShapes[node.Id] = shape;
+
+            var title = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Center,
+                FlowDirection = FlowDirection.RightToLeft,
+                IsHitTestVisible = false,
+                Margin = new Thickness(5, 0, 12, 0)
             };
-            card.LostMouseCapture+=(_,_)=>{dragging=null;};
-            card.ContextMenu=new ContextMenu();var editAction=new MenuItem {Header="تنظیمات ماژول"};editAction.Click+=(_,_)=>{if(!busy){selected=node.Id;selectedWire=null;RenderSelection();Inspect();_=EditModuleAsync(node);}};card.ContextMenu.Items.Add(editAction);
-            var connectAction=new MenuItem {Header="شروع اتصال؛ سپس گره مقصد را انتخاب کنید"};connectAction.Click+=(_,_)=>{if(busy)return;connecting=node.Id;Status.Text="گره مقصد را انتخاب کنید.";};card.ContextMenu.Items.Add(connectAction);
-            foreach(var edge in graph.Edges.Where(x=>x.To==node.Id).ToArray()){var source=graph.Nodes.Single(n=>n.Id==edge.From);var cut=new MenuItem {Header="قطع ورودی "+PortName(edge.Port)+" از "+Spec(source.Kind).name};cut.Click+=(_,_)=>{if(busy)return;graph.Disconnect(edge.From,edge.To,edge.Port);Changed(node.Id);RenderGraph();Inspect();};card.ContextMenu.Items.Add(cut);}
-            var delete=new MenuItem {Header="حذف ماژول"};delete.Click+=(_,_)=>RemoveNode(node.Id);card.ContextMenu.Items.Add(delete);
+            title.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(node.Label) ? spec.name : node.Label,
+                FlowDirection = FlowDirection.RightToLeft,
+                TextAlignment = TextAlignment.Right,
+                TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 44,
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = NodeForeground(node.Kind)
+            });
+            title.Children.Add(new TextBlock
+            {
+                Text = spec.subtitle,
+                FlowDirection = FlowDirection.RightToLeft,
+                TextAlignment = TextAlignment.Right,
+                TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 32,
+                FontSize = 9,
+                Margin = new Thickness(0, 4, 0, 0),
+                Foreground = ResourceBrush("Muted")
+            });
+            Grid.SetColumn(title, 1);
+            content.Children.Add(title);
+
+            var portLayer = new Canvas { Width = NodeVisualWidth, Height = NodeDiameter, IsHitTestVisible = false };
+            for (int portIndex = 0; portIndex < inputs.Length; portIndex++)
+            {
+                var socket = new Ellipse
+                {
+                    Width = 12,
+                    Height = 12,
+                    Fill = Brush(SocketColor(inputs[portIndex].Value)),
+                    Stroke = ResourceBrush("Surface"),
+                    StrokeThickness = 2,
+                    SnapsToDevicePixels = true
+                };
+                Canvas.SetLeft(socket, 0);
+                Canvas.SetTop(socket, PortCenter(portIndex, inputs.Length) - socket.Height / 2);
+                portLayer.Children.Add(socket);
+            }
+            var visual = new Grid { Width = NodeVisualWidth, Height = NodeDiameter };
+            visual.Children.Add(content);
+            visual.Children.Add(portLayer);
+            card.Child = visual;
+            Canvas.SetLeft(card, node.X);
+            Canvas.SetTop(card, node.Y);
+            NodeLayer.Children.Add(card);
+            cards[node.Id] = card;
+
+            card.MouseLeftButtonDown += (_, e) =>
+            {
+                if (busy) return;
+                if (connecting is Guid from && from != node.Id)
+                {
+                    connecting = null;
+                    ConnectNodes(graph.Nodes.Single(n => n.Id == from), node, null);
+                    e.Handled = true;
+                    return;
+                }
+                selected = node.Id;
+                if (selectedWire is not null) { selectedWire = null; DrawWires(); }
+                if (e.ClickCount == 2) { dragging = null; RenderSelection(); _ = EditModuleAsync(node); e.Handled = true; return; }
+                dragging = node.Id;
+                dragStart = e.GetPosition(NodeLayer);
+                dragX = node.X;
+                dragY = node.Y;
+                card.CaptureMouse();
+                RenderSelection();
+                Inspect();
+                e.Handled = true;
+            };
+            card.MouseMove += (_, e) =>
+            {
+                if (dragging != node.Id || e.LeftButton != MouseButtonState.Pressed) return;
+                var now = e.GetPosition(NodeLayer);
+                var target = NodeAt(now, node.Id);
+                if (target is null)
+                {
+                    node.X = Math.Clamp(dragX + now.X - dragStart.X, 0, Math.Max(0, GraphCanvas.Width - NodeVisualWidth));
+                    node.Y = Math.Clamp(dragY + now.Y - dragStart.Y, 0, Math.Max(0, GraphCanvas.Height - NodeDiameter));
+                }
+                else { node.X = dragX; node.Y = dragY; }
+                Canvas.SetLeft(card, node.X);
+                Canvas.SetTop(card, node.Y);
+                ResizeGraphCanvasToContent();
+                DrawWires();
+                if (target is not null)
+                {
+                    var line = new System.Windows.Shapes.Line
+                    {
+                        X1 = dragX + NodeVisualWidth / 2,
+                        Y1 = dragY + NodeDiameter / 2,
+                        X2 = now.X,
+                        Y2 = now.Y,
+                        Stroke = ResourceBrush("GraphSelection"),
+                        StrokeThickness = 2,
+                        StrokeDashArray = new DoubleCollection { 3, 3 },
+                        IsHitTestVisible = false
+                    };
+                    WireLayer.Children.Add(line);
+                }
+            };
+            card.MouseLeftButtonUp += (_, e) =>
+            {
+                if (dragging != node.Id) return;
+                var target = NodeAt(e.GetPosition(NodeLayer), node.Id);
+                dragging = null;
+                card.ReleaseMouseCapture();
+                ResizeGraphCanvasToContent();
+                if (target is not null)
+                {
+                    node.X = dragX;
+                    node.Y = dragY;
+                    Canvas.SetLeft(card, node.X);
+                    Canvas.SetTop(card, node.Y);
+                    DrawWires();
+                    ConnectNodes(node, target, null);
+                }
+                else if (node.X != dragX || node.Y != dragY) { dirty = true; UpdateTitle(); }
+                e.Handled = true;
+            };
+            card.LostMouseCapture += (_, _) => { dragging = null; };
+            card.ContextMenu = new ContextMenu();
+            var editAction = new MenuItem { Header = "تنظیمات ماژول" };
+            editAction.Click += (_, _) => { if (!busy) { selected = node.Id; selectedWire = null; RenderSelection(); Inspect(); _ = EditModuleAsync(node); } };
+            card.ContextMenu.Items.Add(editAction);
+            var connectAction = new MenuItem { Header = "شروع اتصال؛ سپس گره مقصد را انتخاب کنید" };
+            connectAction.Click += (_, _) => { if (busy) return; connecting = node.Id; Status.Text = "گره مقصد را انتخاب کنید."; };
+            card.ContextMenu.Items.Add(connectAction);
+            foreach (var edge in graph.Edges.Where(x => x.To == node.Id).ToArray())
+            {
+                var source = graph.Nodes.Single(n => n.Id == edge.From);
+                var cut = new MenuItem { Header = "قطع ورودی " + PortName(edge.Port) + " از " + Spec(source.Kind).name };
+                cut.Click += (_, _) => { if (busy) return; graph.Disconnect(edge.From, edge.To, edge.Port); Changed(node.Id); RenderGraph(); Inspect(); };
+                card.ContextMenu.Items.Add(cut);
+            }
+            var delete = new MenuItem { Header = "حذف ماژول" };
+            delete.Click += (_, _) => RemoveNode(node.Id);
+            card.ContextMenu.Items.Add(delete);
         }
         RenderSelection(); DrawWires();
     }
@@ -415,7 +863,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         ModuleData.Weaves=>"#7651A5", ModuleData.Fabric=>"#426D8C", ModuleData.Preview=>"#467A54",
         ModuleData.Any or ModuleData.Report=>"#555555", _=>"#91C9A0"
     };
-    private ModuleNode? NodeAt(Point point,Guid exclude) => graph.Nodes.LastOrDefault(n=>n.Id!=exclude && point.X>=n.X && point.X<=n.X+NodeDiameter && point.Y>=n.Y && point.Y<=n.Y+NodeDiameter);
+    private ModuleNode? NodeAt(Point point,Guid exclude) => graph.Nodes.LastOrDefault(n=>n.Id!=exclude && point.X>=n.X && point.X<=n.X+NodeVisualWidth && point.Y>=n.Y && point.Y<=n.Y+NodeDiameter);
     private bool ConnectNodes(ModuleNode source,ModuleNode target,string? requestedPort)
     {
         var ports=ModuleGraph.Inputs(target.Kind).Where(p=>ModuleGraph.Accepts(ModuleGraph.Output(source.Kind),p.Value)).Select(p=>p.Key).ToArray();
@@ -493,6 +941,10 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                         if(string.IsNullOrWhiteSpace(node.AiPrompt) || node.AiPrompt.Length>4000)settings="پرامپت معتبر وارد نشده است.";
                         else if(string.IsNullOrWhiteSpace(node.AiResultPng) || node.AiInputHash is not {Length:64} || node.AiPromptHash!=AiImageEdit.PromptHash(node.AiPrompt) || !node.Configured)settings="تصویر و پرامپت را با تأیید کاربر ارسال و نتیجه را اعمال کنید.";
                         else if(links.FirstOrDefault(e=>e.Port=="image") is { } aiInputEdge && results.TryGetValue(aiInputEdge.From,out var aiInputValue) && aiInputValue.Image is { } aiInputImage && node.AiInputHash!=ModuleExecutor.ImageFingerprint(aiInputImage))settings="تصویر ورودی تغییر کرده است؛ نتیجهٔ هوش مصنوعی را دوباره تولید و اعمال کنید.";
+                        break;
+                    case ModuleKind.AiAdvisor:
+                        if(string.IsNullOrWhiteSpace(node.AiAdvice) || node.AiAdviceInputHash is not {Length:64})settings="پیشنهاد را برای تصویر ورودی فعلی با اتصال FCC تولید کنید.";
+                        else if(links.FirstOrDefault(e=>e.Port=="image") is { } advisorInputEdge && results.TryGetValue(advisorInputEdge.From,out var advisorInputValue) && advisorInputValue.Image is { } advisorInputImage && node.AiAdviceInputHash!=ModuleExecutor.ImageFingerprint(advisorInputImage))settings="تصویر ورودی تغییر کرده است؛ پیشنهاد هوشمند را دوباره بسازید.";
                         break;
                     case ModuleKind.DesignEditor:
                         if(node.DesignStandalone)
@@ -572,18 +1024,21 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             var node=graph.Nodes.FirstOrDefault(n=>n.Id==pair.Key);if(node is null)continue;
             bool failed=failedNodes.Contains(node.Id);string? invalid=NodeInvalidReason(node,new HashSet<Guid>(),validationCache);bool hasError=failed || invalid is not null;
             bool isSelected=node.Id==selected;
-            var frame=new SolidColorBrush(hasError ? Color.FromRgb(0xF1,0x60,0x69) : Color.FromRgb(0x55,0xCE,0x93));
-            pair.Value.BorderBrush=frame;
-            pair.Value.BorderThickness=new Thickness(isSelected ? 4 : 2);
-            pair.Value.Effect=isSelected ? new System.Windows.Media.Effects.DropShadowEffect
+            var frame=new SolidColorBrush(hasError ? Color.FromRgb(0xE5,0x4C,0x5E) : isSelected ? ((SolidColorBrush)ResourceBrush("GraphSelection")).Color : ((SolidColorBrush)ResourceBrush("Border")).Color);
+            if(nodeShapes.TryGetValue(node.Id,out var shape))
             {
-                Color=((SolidColorBrush)ResourceBrush("GraphSelection")).Color,
-                BlurRadius=18,
-                ShadowDepth=0,
-                Opacity=.95,
-                RenderingBias=System.Windows.Media.Effects.RenderingBias.Performance
-            } : null;
-            if(hasError && AlertAnimations.IsChecked==true)frame.BeginAnimation(System.Windows.Media.Brush.OpacityProperty,new DoubleAnimation(.2,1,new Duration(TimeSpan.FromMilliseconds(850))) {AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever});
+                shape.Stroke=frame;
+                shape.StrokeThickness=isSelected ? 3.5 : 2;
+                shape.Effect=isSelected ? new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color=((SolidColorBrush)ResourceBrush("GraphSelection")).Color,
+                    BlurRadius=18,
+                    ShadowDepth=0,
+                    Opacity=.72,
+                    RenderingBias=System.Windows.Media.Effects.RenderingBias.Performance
+                } : null;
+                if(hasError && AlertAnimations.IsChecked==true)frame.BeginAnimation(System.Windows.Media.Brush.OpacityProperty,new DoubleAnimation(.2,1,new Duration(TimeSpan.FromMilliseconds(850))) {AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever});
+            }
             string state=failed ? "اجرای ماژول ناموفق بود؛ جزئیات در پیام خطا آمده است." : invalid ?? "تنظیمات و ورودی‌های این ماژول معتبر است.";
             pair.Value.ToolTip=state+" · دوبار کلیک برای تنظیمات";System.Windows.Automation.AutomationProperties.SetHelpText(pair.Value,state);
         }
@@ -594,7 +1049,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         {
             var from=graph.Nodes.Single(n=>n.Id==edge.From); var to=graph.Nodes.Single(n=>n.Id==edge.To); int port=ModuleGraph.Inputs(to.Kind).Keys.ToList().IndexOf(edge.Port);
             double offset=PortCenter(port,ModuleGraph.Inputs(to.Kind).Count)-NodeDiameter/2;
-            var start=new Point(from.X+NodeDiameter,from.Y+NodeDiameter/2); var end=new Point(to.X,to.Y+NodeDiameter/2+offset); double bend=Math.Max(60,Math.Abs(end.X-start.X)*.45);
+            var start=new Point(from.X+NodeVisualWidth,from.Y+NodeDiameter/2); var end=new Point(to.X,to.Y+NodeDiameter/2+offset); double bend=Math.Max(60,Math.Abs(end.X-start.X)*.45);
             var figure=new PathFigure { StartPoint=start }; figure.Segments.Add(new BezierSegment(new Point(start.X+bend,start.Y),new Point(end.X-bend,end.Y),end,true));
             var geometry=new PathGeometry(); geometry.Figures.Add(figure); var wire=new System.Windows.Shapes.Path { Data=geometry, Stroke=edge==selectedWire ? ResourceBrush("GraphSelection") : Brush(SocketColor(ModuleGraph.Output(from.Kind))), StrokeThickness=edge==selectedWire ? 4 : 2.5, StrokeStartLineCap=PenLineCap.Round, StrokeEndLineCap=PenLineCap.Round, Opacity=.9, IsHitTestVisible=false }; if(edge.Port=="report") wire.StrokeDashArray=new DoubleCollection { 4,3 }; WireLayer.Children.Add(wire);
             var arrowFigure=new PathFigure {StartPoint=new Point(end.X-10,end.Y-5),IsClosed=true,IsFilled=true};arrowFigure.Segments.Add(new LineSegment(end,true));arrowFigure.Segments.Add(new LineSegment(new Point(end.X-10,end.Y+5),true));var arrow=new System.Windows.Shapes.Path {Data=new PathGeometry(new[]{arrowFigure}),Fill=wire.Stroke,IsHitTestVisible=false};WireLayer.Children.Add(arrow);
@@ -852,9 +1307,23 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 AddInspector(Note("برای هر مشخصه عنوان و متن وارد کنید. خروجی شناسنامه را می‌توان به گزارش متصل کرد."));
                 for(int i=0;i<node.DesignFields.Count;i++) { int index=i; var f=node.DesignFields[i]; Field("عنوان",f.Title,s=>node.DesignFields[index]=node.DesignFields[index] with { Title=s }); Field("متن",f.Text,s=>node.DesignFields[index]=node.DesignFields[index] with { Text=s }); Button("حذف این فیلد",()=>{node.DesignFields.RemoveAt(index); Changed(); Inspect();}); }
                 Button("افزودن فیلد",()=>{if(node.DesignFields.Count>=50) {StudioDialogs.Show(this,"حداکثر ۵۰ فیلد مجاز است.");return;} node.DesignFields.Add(new DesignField("عنوان جدید", "")); Changed(); Inspect();}); break;
+            case ModuleKind.AiAdvisor:
+                Category("مشاور هوشمند ژاکارد");
+                AddInspector(Note($"مدل فعلی: {(string.IsNullOrWhiteSpace(advisorModel)?"انتخاب نشده":advisorModel)}\nنشانی API: {advisorEndpoint}\nدر حالت پیش‌فرض تصویر به FCC محلی فرستاده می‌شود؛ FCC ممکن است آن را به provider انتخاب‌شده منتقل کند. هر ارسال نیازمند تأیید جداگانه است."));
+                Button("تنظیم endpoint و انتخاب مدل",ConfigureAi);
+                Button("تحلیل تصویر با FCC",async ()=>await GenerateAdvisorAsync(node));
+                if(!string.IsNullOrWhiteSpace(node.AiAdvice))
+                {
+                    var adviceBox=new TextBox {Text=node.AiAdvice,IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=160,MaxHeight=380,Padding=new Thickness(10),Margin=new Thickness(4)};
+                    AddInspector(adviceBox);
+                    Button("پاک‌کردن پیشنهاد ذخیره‌شده",()=>{node.AiAdvice=null;node.AiAdviceInputHash=null;Changed(node.Id);Inspect();});
+                }
+                AddInspector(Note("پیشنهاد در فایل پروژه ذخیره می‌شود و به گزارش متصل‌شده افزوده می‌شود؛ خروجی صرفاً راهنمای متنی است و ماشین‌آماده نیست."));
+                break;
             case ModuleKind.AiEdit:
                 Category("اطلاع‌رسانی و اتصال");
-                AddInspector(Note("ارسال تصویر به OpenAI ممکن است هزینه داشته باشد. کلید از متغیر محیطی OPENAI_API_KEY خوانده می‌شود و در پروژه ذخیره نمی‌شود؛ تصویر و نتیجه در پروژه ذخیره می‌شوند."));
+                AddInspector(Note("ویرایش تصویر در هر ارسال پس از تأیید شما انجام می‌شود و ممکن است هزینه داشته باشد. کلید فقط در حافظهٔ اجرا/متغیر محیطی می‌ماند؛ تصویر و نتیجه در فایل پروژه جاسازی می‌شوند."));
+                Button("تنظیم اتصال‌های هوش مصنوعی",ConfigureAi);
                 Category("پرامپت و اجرا");
                 AddInspector(new TextBlock {Text="پرامپت ویرایش",FontSize=12,FontWeight=FontWeights.SemiBold,Foreground=ResourceBrush("Muted"),Margin=new Thickness(6,8,6,2)});
                 var promptField=new TextBox {Text=node.AiPrompt,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=120,MaxLength=4000,Padding=new Thickness(10),Margin=new Thickness(4),HorizontalAlignment=HorizontalAlignment.Stretch}; promptField.TextChanged+=(_,_)=>{node.AiPrompt=promptField.Text;Changed(node.Id);}; AddInspector(promptField); Button("ارسال تصویر و تولید نتیجه",async ()=>await GenerateAiAsync(node)); break;
@@ -1081,6 +1550,47 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         }
         catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { ModuleErrors.Show(owner,ex); }
         finally { busy=false; Inspector.IsEnabled=true; GraphScroll.IsEnabled=ModuleLibrary.IsEnabled=true; }
+    }
+    private async Task GenerateAdvisorAsync(ModuleNode node)
+    {
+        var owner=Window.GetWindow(Inspector) ?? this;
+        if(string.IsNullOrWhiteSpace(advisorModel))
+        {
+            StudioDialogs.Show(owner,"ابتدا در تنظیم اتصال‌های هوش مصنوعی فهرست مدل FCC را بخوانید یا شناسهٔ مدل را وارد کنید.","مدل مشاور انتخاب نشده است",MessageBoxButton.OK,MessageBoxImage.Information);
+            ConfigureAi();
+            return;
+        }
+        var edge=graph.Edges.SingleOrDefault(e=>e.To==node.Id && e.Port=="image");
+        if(edge is null){StudioDialogs.Show(owner,"ابتدا ورودی تصویر را به مشاور وصل کنید.");return;}
+        Uri endpoint;
+        try {endpoint=AiDesignAdvisor.ValidateBaseUrl(advisorEndpoint);}
+        catch(ArgumentException ex){ModuleErrors.Show(owner,ex);return;}
+        string? key=advisorKey ?? Environment.GetEnvironmentVariable("FCC_API_KEY");
+        var consent=StudioDialogs.Show(owner,
+            $"تصویر طرح به مشاور متنی در این نشانی ارسال می‌شود:{Environment.NewLine}{endpoint}{Environment.NewLine}{Environment.NewLine}اگر endpoint به FCC متصل باشد و FCC از provider راه‌دور استفاده کند، آن provider نیز ممکن است تصویر و متن را دریافت کند. سیاست داده و هزینه را بررسی کنید. ادامه می‌دهید؟",
+            "رضایت برای ارسال تصویر به مشاور AI",MessageBoxButton.YesNo,MessageBoxImage.Warning);
+        if(consent!=MessageBoxResult.Yes)return;
+        try
+        {
+            busy=true;Inspector.IsEnabled=false;GraphScroll.IsEnabled=ModuleLibrary.IsEnabled=false;
+            Status.Text="در حال دریافت پیشنهاد متنی از مشاور…";
+            var inputs=await Task.Run(()=>ModuleExecutor.Run(graph,edge.From));
+            var image=inputs[edge.From].Image ?? throw new InvalidOperationException("تصویر ورودی آماده نیست.");
+            string hash=await Task.Run(()=>ModuleExecutor.ImageFingerprint(image));
+            string advice=await AiDesignAdvisor.SuggestAsync(image,advisorModel,endpoint.ToString(),key);
+            node.AiAdvice=advice;node.AiAdviceInputHash=hash;
+            Changed(node.Id);
+            var evaluated=await Task.Run(()=>ModuleExecutor.Run(graph,node.Id));
+            MergeResults(evaluated);
+            foreach(var evaluatedNode in graph.Nodes.Where(item=>evaluated.ContainsKey(item.Id) && item.PendingInsertionPort is null))evaluatedNode.Configured=true;
+            failedNodes.ExceptWith(evaluated.Keys);dirty=true;UpdateTitle();RenderGraph();Inspect();
+            Status.Text="پیشنهاد ذخیره شد؛ آن را پیش از استفاده بازبینی کنید.";
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            node.Configured=false;failedNodes.Add(node.Id);RenderSelection();ModuleErrors.Show(owner,ex);
+        }
+        finally {busy=false;Inspector.IsEnabled=true;GraphScroll.IsEnabled=ModuleLibrary.IsEnabled=true;}
     }
     private static ListBox WeaveGallery(IEnumerable<BankItem> items, bool multiple)
     {
