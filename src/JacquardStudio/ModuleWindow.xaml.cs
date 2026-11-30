@@ -1217,16 +1217,28 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         }
         return result;
     }
-    private static bool LeavesWireSide(Point start,Point next,WireSide side)=>side switch
+    private static Vector WireSideNormal(WireSide side)=>side switch
     {
-        WireSide.Left=>next.X<=start.X+.01,WireSide.Right=>next.X>=start.X-.01,
-        WireSide.Top=>next.Y<=start.Y+.01,WireSide.Bottom=>next.Y>=start.Y-.01,_=>false
+        WireSide.Left=>new Vector(-1,0),WireSide.Top=>new Vector(0,-1),WireSide.Right=>new Vector(1,0),WireSide.Bottom=>new Vector(0,1),_=>throw new ArgumentOutOfRangeException(nameof(side))
     };
-    private static bool ApproachesWireSide(Point previous,Point end,WireSide side)=>side switch
+    private static bool LeavesWireSide(Point start,Point next,WireSide side)
     {
-        WireSide.Left=>previous.X<=end.X+.01,WireSide.Right=>previous.X>=end.X-.01,
-        WireSide.Top=>previous.Y<=end.Y+.01,WireSide.Bottom=>previous.Y>=end.Y-.01,_=>false
-    };
+        var delta=next-start;
+        return side switch
+        {
+            WireSide.Left=>delta.X<-.01 && Math.Abs(delta.Y)<.01,WireSide.Right=>delta.X>.01 && Math.Abs(delta.Y)<.01,
+            WireSide.Top=>delta.Y<-.01 && Math.Abs(delta.X)<.01,WireSide.Bottom=>delta.Y>.01 && Math.Abs(delta.X)<.01,_=>false
+        };
+    }
+    private static bool ApproachesWireSide(Point previous,Point end,WireSide side)
+    {
+        var delta=end-previous;
+        return side switch
+        {
+            WireSide.Left=>delta.X>.01 && Math.Abs(delta.Y)<.01,WireSide.Right=>delta.X<-.01 && Math.Abs(delta.Y)<.01,
+            WireSide.Top=>delta.Y>.01 && Math.Abs(delta.X)<.01,WireSide.Bottom=>delta.Y<-.01 && Math.Abs(delta.X)<.01,_=>false
+        };
+    }
     private bool OrthogonalRouteIsClear(IReadOnlyList<Point> points,WireAttachment attachment,ModuleNode source,ModuleNode target)
     {
         if(points.Count<2 || !LeavesWireSide(points[0],points[1],attachment.SourceSide) || !ApproachesWireSide(points[^2],points[^1],attachment.TargetSide))return false;
@@ -1240,26 +1252,77 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             }
         return true;
     }
-    private IReadOnlyList<double> WireRouteLanes(bool horizontal,Point start,Point end)
+    private List<Point>? FindOrthogonalGridRoute(Point start,Point end,IReadOnlyList<Rect> obstacles)
     {
-        var lanes=new HashSet<double>();
-        void Add(double value){if(double.IsFinite(value) && value>=0 && value<=21000)lanes.Add(Math.Round(value,2));}
-        Add(horizontal?start.Y:start.X);Add(horizontal?end.Y:end.X);Add(horizontal?(start.Y+end.Y)/2:(start.X+end.X)/2);Add(0);
-        foreach(var node in graph.Nodes)
+        static List<(double Start,double End)> MergeIntervals(IEnumerable<(double Start,double End)> intervals)
         {
-            if(horizontal){Add(node.Y-WireRouteClearance-2);Add(node.Y+NodeDiameter+WireRouteClearance+2);}
-            else{Add(node.X-WireRouteClearance-2);Add(node.X+NodeVisualWidth+WireRouteClearance+2);}
+            var merged=new List<(double Start,double End)>();
+            foreach(var interval in intervals.OrderBy(value=>value.Start).ThenBy(value=>value.End))
+            {
+                if(merged.Count==0 || interval.Start>merged[^1].End+.001)merged.Add(interval);
+                else merged[^1]=(merged[^1].Start,Math.Max(merged[^1].End,interval.End));
+            }
+            return merged;
         }
-        if(graph.Nodes.Count>0)
+        static bool Inside(Rect rect,Point point)=>point.X>=rect.Left-.001 && point.X<=rect.Right+.001 && point.Y>=rect.Top-.001 && point.Y<=rect.Bottom+.001;
+        if(obstacles.Any(rect=>Inside(rect,start) || Inside(rect,end)))return null;
+        var xValues=new SortedSet<double>{start.X,end.X};var yValues=new SortedSet<double>{start.Y,end.Y};
+        foreach(var obstacle in obstacles)
         {
-            if(horizontal){Add(graph.Nodes.Min(node=>node.Y)-WireRouteClearance-18);Add(graph.Nodes.Max(node=>node.Y+NodeDiameter)+WireRouteClearance+18);}
-            else{Add(graph.Nodes.Min(node=>node.X)-WireRouteClearance-18);Add(graph.Nodes.Max(node=>node.X+NodeVisualWidth)+WireRouteClearance+18);}
+            xValues.Add(obstacle.Left-2);xValues.Add(obstacle.Right+2);yValues.Add(obstacle.Top-2);yValues.Add(obstacle.Bottom+2);
         }
-        return lanes.OrderBy(value=>value).ToArray();
-    }
-    private static double OrthogonalLength(IReadOnlyList<Point> points)
-    {
-        double length=0;for(int i=1;i<points.Count;i++)length+=(points[i]-points[i-1]).Length;return length;
+        var xs=xValues.ToArray();var ys=yValues.ToArray();int width=xs.Length,height=ys.Length;
+        int startX=Array.BinarySearch(xs,start.X),startY=Array.BinarySearch(ys,start.Y),endX=Array.BinarySearch(xs,end.X),endY=Array.BinarySearch(ys,end.Y);
+        if(startX<0 || startY<0 || endX<0 || endY<0)return null;
+        var horizontalClear=new bool[height,Math.Max(0,width-1)];
+        for(int row=0;row<height;row++)
+        {
+            double y=ys[row];var blocked=MergeIntervals(obstacles.Where(rect=>y>=rect.Top && y<=rect.Bottom).Select(rect=>(rect.Left,rect.Right)));int blockIndex=0;
+            for(int column=0;column<width-1;column++)
+            {
+                while(blockIndex<blocked.Count && blocked[blockIndex].End<xs[column]-.001)blockIndex++;
+                horizontalClear[row,column]=blockIndex>=blocked.Count || blocked[blockIndex].Start>xs[column+1]+.001;
+            }
+        }
+        var verticalClear=new bool[width,Math.Max(0,height-1)];
+        for(int column=0;column<width;column++)
+        {
+            double x=xs[column];var blocked=MergeIntervals(obstacles.Where(rect=>x>=rect.Left && x<=rect.Right).Select(rect=>(rect.Top,rect.Bottom)));int blockIndex=0;
+            for(int row=0;row<height-1;row++)
+            {
+                while(blockIndex<blocked.Count && blocked[blockIndex].End<ys[row]-.001)blockIndex++;
+                verticalClear[column,row]=blockIndex>=blocked.Count || blocked[blockIndex].Start>ys[row+1]+.001;
+            }
+        }
+        int cellCount=width*height,startCell=startY*width+startX,endCell=endY*width+endX,startState=cellCount*2;
+        var distance=Enumerable.Repeat(double.PositiveInfinity,startState+1).ToArray();var previous=Enumerable.Repeat(-1,startState+1).ToArray();var pending=new PriorityQueue<int,double>();
+        distance[startState]=0;pending.Enqueue(startState,Math.Abs(start.X-end.X)+Math.Abs(start.Y-end.Y));int found=-1;
+        while(pending.TryDequeue(out int state,out double priority))
+        {
+            double currentCost=distance[state];int cell=state==startState?startCell:state/2;
+            int column=cell%width,row=cell/width;double heuristic=Math.Abs(xs[column]-end.X)+Math.Abs(ys[row]-end.Y);
+            if(priority>currentCost+heuristic+.001)continue;
+            if(cell==endCell){found=state;break;}
+            int previousDirection=state==startState?-1:state%2;
+            void Visit(int nextCell,int direction,double segmentLength)
+            {
+                int nextState=nextCell*2+direction;double nextCost=currentCost+segmentLength+(previousDirection>=0 && previousDirection!=direction?18:0);
+                if(nextCost+.001>=distance[nextState])return;
+                distance[nextState]=nextCost;previous[nextState]=state;int nextColumn=nextCell%width,nextRow=nextCell/width;
+                double estimate=nextCost+Math.Abs(xs[nextColumn]-end.X)+Math.Abs(ys[nextRow]-end.Y);pending.Enqueue(nextState,estimate);
+            }
+            if(column>0 && horizontalClear[row,column-1])Visit(cell-1,0,xs[column]-xs[column-1]);
+            if(column+1<width && horizontalClear[row,column])Visit(cell+1,0,xs[column+1]-xs[column]);
+            if(row>0 && verticalClear[column,row-1])Visit(cell-width,1,ys[row]-ys[row-1]);
+            if(row+1<height && verticalClear[column,row])Visit(cell+width,1,ys[row+1]-ys[row]);
+        }
+        if(found<0)return null;
+        var route=new List<Point>();int cursor=found;
+        while(cursor!=startState)
+        {
+            int cell=cursor/2;route.Add(new Point(xs[cell%width],ys[cell/width]));cursor=previous[cursor];if(cursor<0)return null;
+        }
+        route.Add(start);route.Reverse();return route;
     }
     private static PathGeometry CreateRoundedOrthogonalGeometry(IReadOnlyList<Point> points,out Vector endTangent)
     {
@@ -1288,24 +1351,15 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     }
     private RoutedWire? FindOrthogonalWire(WireAttachment attachment,ModuleNode source,ModuleNode target,IReadOnlyList<Rect> occupiedButtons)
     {
-        var candidates=new List<(List<Point> Points,double Score)>();
-        foreach(double lane in WireRouteLanes(true,attachment.Start,attachment.End))
-        {
-            var points=SimplifyOrthogonalPoints(new[]{attachment.Start,new Point(attachment.Start.X,lane),new Point(attachment.End.X,lane),attachment.End});
-            if(points.Count>1)candidates.Add((points,OrthogonalLength(points)+Math.Max(0,points.Count-2)*18));
-        }
-        foreach(double lane in WireRouteLanes(false,attachment.Start,attachment.End))
-        {
-            var points=SimplifyOrthogonalPoints(new[]{attachment.Start,new Point(lane,attachment.Start.Y),new Point(lane,attachment.End.Y),attachment.End});
-            if(points.Count>1)candidates.Add((points,OrthogonalLength(points)+Math.Max(0,points.Count-2)*18));
-        }
-        foreach(var candidate in candidates.OrderBy(candidate=>candidate.Score))
-        {
-            if(!OrthogonalRouteIsClear(candidate.Points,attachment,source,target) || !TryPlacePolylineButton(candidate.Points,occupiedButtons,out var insertCenter))continue;
-            var geometry=CreateRoundedOrthogonalGeometry(candidate.Points,out var endTangent);
-            return new RoutedWire(geometry,attachment.End,endTangent,insertCenter);
-        }
-        return null;
+        double stub=WireRouteClearance+2;
+        Point sourceExit=attachment.Start+WireSideNormal(attachment.SourceSide)*stub;
+        Point targetEntry=attachment.End+WireSideNormal(attachment.TargetSide)*stub;
+        var obstacles=graph.Nodes.Select(node=>{var bounds=NodeBounds(node);bounds.Inflate(WireRouteClearance,WireRouteClearance);return bounds;}).ToArray();
+        if(FindOrthogonalGridRoute(sourceExit,targetEntry,obstacles) is not { } centerRoute)return null;
+        var points=SimplifyOrthogonalPoints(new[]{attachment.Start}.Concat(centerRoute).Append(attachment.End));
+        if(points.Count<2 || !OrthogonalRouteIsClear(points,attachment,source,target) || !TryPlacePolylineButton(points,occupiedButtons,out var insertCenter))return null;
+        var geometry=CreateRoundedOrthogonalGeometry(points,out var endTangent);
+        return new RoutedWire(geometry,attachment.End,endTangent,insertCenter);
     }
     private RoutedWire RouteWire(ModuleNode source,ModuleNode target,int portIndex,int portCount,IReadOnlyList<Rect> occupiedButtons)
     {
