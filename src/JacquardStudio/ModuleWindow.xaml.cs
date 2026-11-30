@@ -28,8 +28,15 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private const double NodeIconScale=.8;
     private const double NodeIconSize=76*NodeIconScale;
     private const double WireInsertOffset=24;
+    private const double WireRouteClearance=8;
+    private const double WireCornerRadius=8;
     private const string SoftwareOwnerDisplay="میرخلیلی";
+    private Rect? wireBounds;
+    private enum WireSide { Left, Top, Right, Bottom }
+    private readonly record struct WireAttachment(WireSide SourceSide,WireSide TargetSide,bool Horizontal,Point Start,Point End);
+    private readonly record struct RoutedWire(PathGeometry Geometry,Point End,Vector EndTangent,Point InsertCenter);
     private static double PortCenter(int index,int count) => NodeDiameter/2 + (index-(count-1)/2.0)*32;
+    private static double PortOffset(int index,int count) => (index-(count-1)/2.0)*32;
     private IReadOnlyDictionary<Guid,ModuleValue> results = new Dictionary<Guid,ModuleValue>();
     private Guid? selected, connecting, dragging;
     private ModuleEdge? selectedWire;
@@ -206,6 +213,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private void FitAll_Click(object sender,RoutedEventArgs e)
     {
         if(graph.Nodes.Count==0)return; double left=graph.Nodes.Min(n=>n.X), top=graph.Nodes.Min(n=>n.Y), right=graph.Nodes.Max(n=>n.X+NodeVisualWidth), bottom=graph.Nodes.Max(n=>n.Y+NodeDiameter);
+        if(wireBounds is Rect routedBounds){left=Math.Min(left,routedBounds.Left);top=Math.Min(top,routedBounds.Top);right=Math.Max(right,routedBounds.Right);bottom=Math.Max(bottom,routedBounds.Bottom);}
         double vw=GraphScroll.ViewportWidth, vh=GraphScroll.ViewportHeight; if(vw<=0 || vh<=0)return;
         SetZoom(Math.Min((vw-50)/Math.Max(1,right-left),(vh-50)/Math.Max(1,bottom-top))); GraphScroll.UpdateLayout(); GraphScroll.ScrollToHorizontalOffset(Math.Max(0,(left+right)*zoom/2-vw/2)); GraphScroll.ScrollToVerticalOffset(Math.Max(0,(top+bottom)*zoom/2-vh/2));
     }
@@ -220,6 +228,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             .Concat(graph.Annotations.Select(a=>a.X+a.Width)).DefaultIfEmpty(0).Max();
         double bottom=graph.Nodes.Select(n=>n.Y+NodeDiameter)
             .Concat(graph.Annotations.Select(a=>a.Y+a.Height)).DefaultIfEmpty(0).Max();
+        if(wireBounds is Rect routedBounds){right=Math.Max(right,routedBounds.Right);bottom=Math.Max(bottom,routedBounds.Bottom);}
         double width=Math.Max(1,Math.Max(right,viewportWidth/zoom));
         double height=Math.Max(1,Math.Max(bottom,viewportHeight/zoom));
         if(Math.Abs(GraphCanvas.Width-width)>.5)GraphCanvas.Width=width;
@@ -656,6 +665,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         var activeNodeIds=graph.Nodes.Select(n=>n.Id).ToHashSet();
         foreach(var id in imagePayloadValidationCache.Keys.Where(id=>!activeNodeIds.Contains(id)).ToArray())imagePayloadValidationCache.Remove(id);
         UpdateStatusMetadata();
+        wireBounds=null;
         ResizeGraphCanvasToContent();
         DrawAnnotations();
         cards.Clear(); nodeShapes.Clear();
@@ -749,18 +759,24 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             var portLayer = new Canvas { Width = NodeVisualWidth, Height = NodeDiameter, IsHitTestVisible = false };
             for (int portIndex = 0; portIndex < inputs.Length; portIndex++)
             {
-                var socket = new Ellipse
+                var incoming=graph.Edges.Where(edge=>edge.To==node.Id && edge.Port==inputs[portIndex].Key).ToArray();
+                var sides=incoming.Length==0
+                    ? new[]{WireSide.Left}
+                    : incoming.Select(edge=>WireAttachmentFor(graph.Nodes.Single(candidate=>candidate.Id==edge.From),node,portIndex,inputs.Length).TargetSide).Distinct().ToArray();
+                foreach(var side in sides)
                 {
-                    Width = 12,
-                    Height = 12,
-                    Fill = Brush(SocketColor(inputs[portIndex].Value)),
-                    Stroke = ResourceBrush("Surface"),
-                    StrokeThickness = 2,
-                    SnapsToDevicePixels = true
-                };
-                Canvas.SetLeft(socket, 0);
-                Canvas.SetTop(socket, PortCenter(portIndex, inputs.Length) - socket.Height / 2);
-                portLayer.Children.Add(socket);
+                    var socket = new Ellipse
+                    {
+                        Width = 12,
+                        Height = 12,
+                        Fill = Brush(SocketColor(inputs[portIndex].Value)),
+                        Stroke = ResourceBrush("Surface"),
+                        StrokeThickness = 2,
+                        SnapsToDevicePixels = true
+                    };
+                    PositionPortSocket(socket,side,portIndex,inputs.Length);
+                    portLayer.Children.Add(socket);
+                }
             }
             var visual = new Grid { Width = NodeVisualWidth, Height = NodeDiameter };
             visual.Children.Add(content);
@@ -1051,32 +1067,294 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             pair.Value.ToolTip=state+" · دوبار کلیک برای تنظیمات";System.Windows.Automation.AutomationProperties.SetHelpText(pair.Value,state);
         }
     }
+    private static Rect NodeBounds(ModuleNode node)=>new(node.X,node.Y,NodeVisualWidth,NodeDiameter);
+    private static Point WireBoundaryPoint(ModuleNode node,WireSide side,int portIndex,int portCount)
+    {
+        double offset=PortOffset(portIndex,portCount);
+        return side switch
+        {
+            WireSide.Left=>new Point(node.X,node.Y+PortCenter(portIndex,portCount)),
+            WireSide.Right=>new Point(node.X+NodeVisualWidth,node.Y+PortCenter(portIndex,portCount)),
+            WireSide.Top=>new Point(node.X+NodeVisualWidth/2+offset,node.Y),
+            WireSide.Bottom=>new Point(node.X+NodeVisualWidth/2+offset,node.Y+NodeDiameter),
+            _=>throw new ArgumentOutOfRangeException(nameof(side))
+        };
+    }
+    private static void PositionPortSocket(Ellipse socket,WireSide side,int portIndex,int portCount)
+    {
+        double offset=PortOffset(portIndex,portCount);
+        switch(side)
+        {
+            case WireSide.Left:Canvas.SetLeft(socket,0);Canvas.SetTop(socket,PortCenter(portIndex,portCount)-socket.Height/2);break;
+            case WireSide.Right:Canvas.SetLeft(socket,NodeVisualWidth-socket.Width);Canvas.SetTop(socket,PortCenter(portIndex,portCount)-socket.Height/2);break;
+            case WireSide.Top:Canvas.SetLeft(socket,NodeVisualWidth/2+offset-socket.Width/2);Canvas.SetTop(socket,0);break;
+            case WireSide.Bottom:Canvas.SetLeft(socket,NodeVisualWidth/2+offset-socket.Width/2);Canvas.SetTop(socket,NodeDiameter-socket.Height);break;
+        }
+    }
+    private static WireAttachment WireAttachmentFor(ModuleNode source,ModuleNode target,int portIndex,int portCount)
+    {
+        var choices=new[]
+        {
+            (Gap:target.X-(source.X+NodeVisualWidth),Horizontal:true,Source:WireSide.Right,Target:WireSide.Left),
+            (Gap:source.X-(target.X+NodeVisualWidth),Horizontal:true,Source:WireSide.Left,Target:WireSide.Right),
+            (Gap:target.Y-(source.Y+NodeDiameter),Horizontal:false,Source:WireSide.Bottom,Target:WireSide.Top),
+            (Gap:source.Y-(target.Y+NodeDiameter),Horizontal:false,Source:WireSide.Top,Target:WireSide.Bottom)
+        };
+        var available=choices.Where(choice=>choice.Gap>=0).OrderByDescending(choice=>choice.Gap).ThenByDescending(choice=>choice.Horizontal).ToArray();
+        WireSide sourceSide,targetSide;bool horizontal;
+        if(available.Length>0)
+        {
+            sourceSide=available[0].Source;targetSide=available[0].Target;horizontal=available[0].Horizontal;
+        }
+        else
+        {
+            double dx=(target.X+NodeVisualWidth/2)-(source.X+NodeVisualWidth/2),dy=(target.Y+NodeDiameter/2)-(source.Y+NodeDiameter/2);
+            if(Math.Abs(dx)>=Math.Abs(dy))
+            {
+                horizontal=true;
+                // When cards overlap, attach on their outer faces so a detour can pass around the pair.
+                (sourceSide,targetSide)=dx>=0 ? (WireSide.Left,WireSide.Right) : (WireSide.Right,WireSide.Left);
+            }
+            else
+            {
+                horizontal=false;
+                (sourceSide,targetSide)=dy>=0 ? (WireSide.Top,WireSide.Bottom) : (WireSide.Bottom,WireSide.Top);
+            }
+        }
+        return new WireAttachment(sourceSide,targetSide,horizontal,WireBoundaryPoint(source,sourceSide,0,1),WireBoundaryPoint(target,targetSide,portIndex,portCount));
+    }
+    private static PathGeometry CreateBezierGeometry(Point start,Point control1,Point control2,Point end)
+    {
+        var figure=new PathFigure {StartPoint=start};figure.Segments.Add(new BezierSegment(control1,control2,end,true));
+        return new PathGeometry(new[]{figure});
+    }
+    private static Point BezierPoint(Point start,Point control1,Point control2,Point end,double t)
+    {
+        double u=1-t,u2=u*u,t2=t*t;
+        return new Point(u2*u*start.X+3*u2*t*control1.X+3*u*t2*control2.X+t2*t*end.X,u2*u*start.Y+3*u2*t*control1.Y+3*u*t2*control2.Y+t2*t*end.Y);
+    }
+    private static Vector BezierTangent(Point start,Point control1,Point control2,Point end,double t)
+    {
+        double u=1-t;
+        return new Vector(3*(u*u*(control1.X-start.X)+2*u*t*(control2.X-control1.X)+t*t*(end.X-control2.X)),3*(u*u*(control1.Y-start.Y)+2*u*t*(control2.Y-control1.Y)+t*t*(end.Y-control2.Y)));
+    }
+    private static List<Point> SampleBezier(Point start,Point control1,Point control2,Point end,int steps=64)
+    {
+        var points=new List<Point>(steps+1);for(int i=0;i<=steps;i++)points.Add(BezierPoint(start,control1,control2,end,(double)i/steps));return points;
+    }
+    private static bool StrictlyContains(Rect rect,Point point,double inset=.25)=>point.X>rect.Left+inset && point.X<rect.Right-inset && point.Y>rect.Top+inset && point.Y<rect.Bottom-inset;
+    private static bool SegmentIntersectsRect(Point a,Point b,Rect rect)
+    {
+        double dx=b.X-a.X,dy=b.Y-a.Y,t0=0,t1=1;
+        static bool Clip(double p,double q,ref double min,ref double max)
+        {
+            if(Math.Abs(p)<1e-12)return q>=0;
+            double ratio=q/p;
+            if(p<0){if(ratio>max)return false;if(ratio>min)min=ratio;}
+            else{if(ratio<min)return false;if(ratio<max)max=ratio;}
+            return true;
+        }
+        return Clip(-dx,a.X-rect.Left,ref t0,ref t1) && Clip(dx,rect.Right-a.X,ref t0,ref t1) && Clip(-dy,a.Y-rect.Top,ref t0,ref t1) && Clip(dy,rect.Bottom-a.Y,ref t0,ref t1) && t0<=t1;
+    }
+    private bool CurveIsClear(Point start,Point control1,Point control2,Point end,ModuleNode source,ModuleNode target,IReadOnlyList<Point> samples)
+    {
+        var sourceBounds=NodeBounds(source);var targetBounds=NodeBounds(target);
+        for(int i=1;i<samples.Count-1;i++)if(StrictlyContains(sourceBounds,samples[i]) || StrictlyContains(targetBounds,samples[i]))return false;
+        var geometryBounds=new Rect(start,end);geometryBounds.Union(control1);geometryBounds.Union(control2);
+        foreach(var node in graph.Nodes)
+        {
+            if(node.Id==source.Id || node.Id==target.Id)continue;
+            var obstacle=NodeBounds(node);obstacle.Inflate(WireRouteClearance,WireRouteClearance);
+            if(!geometryBounds.IntersectsWith(obstacle))continue;
+            for(int i=1;i<samples.Count;i++)if(SegmentIntersectsRect(samples[i-1],samples[i],obstacle))return false;
+        }
+        return true;
+    }
+    private static double DistanceToSegment(Point point,Point start,Point end)
+    {
+        var segment=end-start;double lengthSquared=segment.LengthSquared;
+        if(lengthSquared<1e-12)return (point-start).Length;
+        double t=Math.Clamp(((point-start).X*segment.X+(point-start).Y*segment.Y)/lengthSquared,0,1);
+        return (point-(start+segment*t)).Length;
+    }
+    private static double DistanceToPolyline(Point point,IReadOnlyList<Point> route)
+    {
+        double distance=double.PositiveInfinity;for(int i=1;i<route.Count;i++)distance=Math.Min(distance,DistanceToSegment(point,route[i-1],route[i]));return distance;
+    }
+    private bool CanPlaceWireButton(Point center,IReadOnlyList<Point> route,IReadOnlyList<Rect> occupiedButtons)
+    {
+        var bounds=new Rect(center.X-11,center.Y-11,22,22);if(bounds.Left<0 || bounds.Top<0)return false;
+        foreach(var node in graph.Nodes){var card=NodeBounds(node);card.Inflate(1.5,1.5);if(bounds.IntersectsWith(card))return false;}
+        if(occupiedButtons.Any(occupied=>bounds.IntersectsWith(occupied)) || DistanceToPolyline(center,route)<13)return false;
+        return true;
+    }
+    private bool TryPlaceWireButton(Point midpoint,Vector tangent,IReadOnlyList<Point> route,IReadOnlyList<Rect> occupiedButtons,out Point center)
+    {
+        if(tangent.Length<.001)tangent=new Vector(1,0);tangent.Normalize();var normal=new Vector(-tangent.Y,tangent.X);
+        foreach(double offset in new[]{WireInsertOffset,22d,20d,18d,16d,14d})
+            foreach(double sign in new[]{1d,-1d})
+            {
+                var candidate=midpoint+normal*(offset*sign);
+                if(!CanPlaceWireButton(candidate,route,occupiedButtons))continue;
+                center=candidate;return true;
+            }
+        center=default;return false;
+    }
+    private bool TryPlaceCurveButton(Point start,Point control1,Point control2,Point end,IReadOnlyList<Point> samples,IReadOnlyList<Rect> occupiedButtons,out Point center)
+        =>TryPlaceWireButton(BezierPoint(start,control1,control2,end,.5),BezierTangent(start,control1,control2,end,.5),samples,occupiedButtons,out center);
+    private static List<Point> SimplifyOrthogonalPoints(IEnumerable<Point> source)
+    {
+        var result=new List<Point>();
+        foreach(var point in source)
+        {
+            if(result.Count>0 && (point-result[^1]).Length<.01)continue;
+            if(result.Count>1)
+            {
+                var a=result[^1]-result[^2];var b=point-result[^1];
+                if(Math.Abs(a.X*b.Y-a.Y*b.X)<.01 && a.X*b.X+a.Y*b.Y>=0)result.RemoveAt(result.Count-1);
+            }
+            result.Add(point);
+        }
+        return result;
+    }
+    private static bool LeavesWireSide(Point start,Point next,WireSide side)=>side switch
+    {
+        WireSide.Left=>next.X<=start.X+.01,WireSide.Right=>next.X>=start.X-.01,
+        WireSide.Top=>next.Y<=start.Y+.01,WireSide.Bottom=>next.Y>=start.Y-.01,_=>false
+    };
+    private static bool ApproachesWireSide(Point previous,Point end,WireSide side)=>side switch
+    {
+        WireSide.Left=>previous.X<=end.X+.01,WireSide.Right=>previous.X>=end.X-.01,
+        WireSide.Top=>previous.Y<=end.Y+.01,WireSide.Bottom=>previous.Y>=end.Y-.01,_=>false
+    };
+    private bool OrthogonalRouteIsClear(IReadOnlyList<Point> points,WireAttachment attachment,ModuleNode source,ModuleNode target)
+    {
+        if(points.Count<2 || !LeavesWireSide(points[0],points[1],attachment.SourceSide) || !ApproachesWireSide(points[^2],points[^1],attachment.TargetSide))return false;
+        int lastSegment=points.Count-2;
+        for(int segment=0;segment<=lastSegment;segment++)
+            foreach(var node in graph.Nodes)
+            {
+                if(node.Id==source.Id && segment==0 || node.Id==target.Id && segment==lastSegment)continue;
+                var obstacle=NodeBounds(node);obstacle.Inflate(WireRouteClearance,WireRouteClearance);
+                if(SegmentIntersectsRect(points[segment],points[segment+1],obstacle))return false;
+            }
+        return true;
+    }
+    private IReadOnlyList<double> WireRouteLanes(bool horizontal,Point start,Point end)
+    {
+        var lanes=new HashSet<double>();
+        void Add(double value){if(double.IsFinite(value) && value>=0 && value<=21000)lanes.Add(Math.Round(value,2));}
+        Add(horizontal?start.Y:start.X);Add(horizontal?end.Y:end.X);Add(horizontal?(start.Y+end.Y)/2:(start.X+end.X)/2);Add(0);
+        foreach(var node in graph.Nodes)
+        {
+            if(horizontal){Add(node.Y-WireRouteClearance-2);Add(node.Y+NodeDiameter+WireRouteClearance+2);}
+            else{Add(node.X-WireRouteClearance-2);Add(node.X+NodeVisualWidth+WireRouteClearance+2);}
+        }
+        if(graph.Nodes.Count>0)
+        {
+            if(horizontal){Add(graph.Nodes.Min(node=>node.Y)-WireRouteClearance-18);Add(graph.Nodes.Max(node=>node.Y+NodeDiameter)+WireRouteClearance+18);}
+            else{Add(graph.Nodes.Min(node=>node.X)-WireRouteClearance-18);Add(graph.Nodes.Max(node=>node.X+NodeVisualWidth)+WireRouteClearance+18);}
+        }
+        return lanes.OrderBy(value=>value).ToArray();
+    }
+    private static double OrthogonalLength(IReadOnlyList<Point> points)
+    {
+        double length=0;for(int i=1;i<points.Count;i++)length+=(points[i]-points[i-1]).Length;return length;
+    }
+    private static PathGeometry CreateRoundedOrthogonalGeometry(IReadOnlyList<Point> points,out Vector endTangent)
+    {
+        var figure=new PathFigure {StartPoint=points[0]};Point current=points[0];
+        for(int i=1;i<points.Count-1;i++)
+        {
+            Point beforeCorner=points[i-1],corner=points[i],afterCorner=points[i+1];var incoming=corner-beforeCorner;var outgoing=afterCorner-corner;
+            double incomingLength=incoming.Length,outgoingLength=outgoing.Length;double radius=Math.Min(WireCornerRadius,Math.Min(incomingLength/2,outgoingLength/2));
+            if(radius<.5){figure.Segments.Add(new LineSegment(corner,true));current=corner;continue;}
+            incoming.Normalize();outgoing.Normalize();var before=corner-incoming*radius;var after=corner+outgoing*radius;
+            if((before-current).Length>.01)figure.Segments.Add(new LineSegment(before,true));
+            figure.Segments.Add(new QuadraticBezierSegment(corner,after,true));current=after;
+        }
+        Point end=points[^1];if((end-current).Length>.01)figure.Segments.Add(new LineSegment(end,true));
+        endTangent=end-points[^2];if(endTangent.Length<.001)endTangent=new Vector(1,0);endTangent.Normalize();
+        return new PathGeometry(new[]{figure});
+    }
+    private bool TryPlacePolylineButton(IReadOnlyList<Point> points,IReadOnlyList<Rect> occupiedButtons,out Point center)
+    {
+        foreach(int index in Enumerable.Range(0,points.Count-1).OrderByDescending(index=>(points[index+1]-points[index]).Length))
+        {
+            var start=points[index];var end=points[index+1];if((end-start).Length<26)continue;
+            if(TryPlaceWireButton(start+(end-start)*.5,end-start,points,occupiedButtons,out center))return true;
+        }
+        center=default;return false;
+    }
+    private RoutedWire? FindOrthogonalWire(WireAttachment attachment,ModuleNode source,ModuleNode target,IReadOnlyList<Rect> occupiedButtons)
+    {
+        var candidates=new List<(List<Point> Points,double Score)>();
+        foreach(double lane in WireRouteLanes(true,attachment.Start,attachment.End))
+        {
+            var points=SimplifyOrthogonalPoints(new[]{attachment.Start,new Point(attachment.Start.X,lane),new Point(attachment.End.X,lane),attachment.End});
+            if(points.Count>1)candidates.Add((points,OrthogonalLength(points)+Math.Max(0,points.Count-2)*18));
+        }
+        foreach(double lane in WireRouteLanes(false,attachment.Start,attachment.End))
+        {
+            var points=SimplifyOrthogonalPoints(new[]{attachment.Start,new Point(lane,attachment.Start.Y),new Point(lane,attachment.End.Y),attachment.End});
+            if(points.Count>1)candidates.Add((points,OrthogonalLength(points)+Math.Max(0,points.Count-2)*18));
+        }
+        foreach(var candidate in candidates.OrderBy(candidate=>candidate.Score))
+        {
+            if(!OrthogonalRouteIsClear(candidate.Points,attachment,source,target) || !TryPlacePolylineButton(candidate.Points,occupiedButtons,out var insertCenter))continue;
+            var geometry=CreateRoundedOrthogonalGeometry(candidate.Points,out var endTangent);
+            return new RoutedWire(geometry,attachment.End,endTangent,insertCenter);
+        }
+        return null;
+    }
+    private RoutedWire RouteWire(ModuleNode source,ModuleNode target,int portIndex,int portCount,IReadOnlyList<Rect> occupiedButtons)
+    {
+        var attachment=WireAttachmentFor(source,target,portIndex,portCount);double delta=attachment.Horizontal?attachment.End.X-attachment.Start.X:attachment.End.Y-attachment.Start.Y;
+        double direction=delta<0?-1:1;double bend=Math.Min(80,Math.Abs(delta)*.45);
+        Point control1,control2;
+        if(attachment.Horizontal){control1=new Point(attachment.Start.X+direction*bend,attachment.Start.Y);control2=new Point(attachment.End.X-direction*bend,attachment.End.Y);}
+        else{control1=new Point(attachment.Start.X,attachment.Start.Y+direction*bend);control2=new Point(attachment.End.X,attachment.End.Y-direction*bend);}
+        var geometry=CreateBezierGeometry(attachment.Start,control1,control2,attachment.End);var samples=SampleBezier(attachment.Start,control1,control2,attachment.End);Point insertCenter;
+        if(CurveIsClear(attachment.Start,control1,control2,attachment.End,source,target,samples) && TryPlaceCurveButton(attachment.Start,control1,control2,attachment.End,samples,occupiedButtons,out insertCenter))
+            return new RoutedWire(geometry,attachment.End,BezierTangent(attachment.Start,control1,control2,attachment.End,1),insertCenter);
+        if(FindOrthogonalWire(attachment,source,target,occupiedButtons) is { } routed)return routed;
+        // Keep the connector and insertion action available even for intentionally overlapping cards.
+        var tangent=BezierTangent(attachment.Start,control1,control2,attachment.End,1);
+        if(!TryPlaceCurveButton(attachment.Start,control1,control2,attachment.End,samples,occupiedButtons,out insertCenter))
+        {
+            tangent=BezierTangent(attachment.Start,control1,control2,attachment.End,.5);if(tangent.Length<.001)tangent=new Vector(1,0);tangent.Normalize();
+            var normal=new Vector(-tangent.Y,tangent.X);insertCenter=BezierPoint(attachment.Start,control1,control2,attachment.End,.5)+normal*WireInsertOffset;
+        }
+        return new RoutedWire(geometry,attachment.End,BezierTangent(attachment.Start,control1,control2,attachment.End,1),insertCenter);
+    }
+    private void IncludeWireBounds(Rect bounds)
+    {
+        if(bounds.IsEmpty)return;bounds.Inflate(2,2);
+        if(wireBounds is Rect existing){existing.Union(bounds);wireBounds=existing;}else wireBounds=bounds;
+    }
+    private static PathGeometry CreateArrowGeometry(Point tip,Vector tangent)
+    {
+        if(tangent.Length<.001)tangent=new Vector(1,0);tangent.Normalize();var normal=new Vector(-tangent.Y,tangent.X);var baseCenter=tip-tangent*10;
+        var figure=new PathFigure {StartPoint=tip,IsClosed=true,IsFilled=true};figure.Segments.Add(new LineSegment(baseCenter+normal*5,true));figure.Segments.Add(new LineSegment(baseCenter-normal*5,true));
+        return new PathGeometry(new[]{figure});
+    }
     private void DrawWires()
     {
-        WireLayer.Children.Clear(); foreach (var edge in graph.Edges)
+        WireLayer.Children.Clear();wireBounds=null;var occupiedButtons=new List<Rect>();
+        foreach(var edge in graph.Edges)
         {
-            var from=graph.Nodes.Single(n=>n.Id==edge.From); var to=graph.Nodes.Single(n=>n.Id==edge.To); int port=ModuleGraph.Inputs(to.Kind).Keys.ToList().IndexOf(edge.Port);
-            double offset=PortCenter(port,ModuleGraph.Inputs(to.Kind).Count)-NodeDiameter/2;
-            var start=new Point(from.X+NodeVisualWidth,from.Y+NodeDiameter/2); var end=new Point(to.X,to.Y+NodeDiameter/2+offset);
-            double horizontalDistance=end.X-start.X;
-            double direction=horizontalDistance<0 ? -1 : 1;
-            // Keep Bezier handles inside the actual gap; a fixed minimum made short links loop behind nodes.
-            double bend=Math.Min(80,Math.Abs(horizontalDistance)*.45);
-            var control1=new Point(start.X+direction*bend,start.Y);
-            var control2=new Point(end.X-direction*bend,end.Y);
-            var figure=new PathFigure { StartPoint=start }; figure.Segments.Add(new BezierSegment(control1,control2,end,true));
-            var geometry=new PathGeometry(); geometry.Figures.Add(figure); var wire=new System.Windows.Shapes.Path { Data=geometry, Stroke=edge==selectedWire ? ResourceBrush("GraphSelection") : Brush(SocketColor(ModuleGraph.Output(from.Kind))), StrokeThickness=edge==selectedWire ? 4 : 2.5, StrokeStartLineCap=PenLineCap.Round, StrokeEndLineCap=PenLineCap.Round, Opacity=.9, IsHitTestVisible=false }; if(edge.Port=="report") wire.StrokeDashArray=new DoubleCollection { 4,3 }; WireLayer.Children.Add(wire);
-            var arrowFigure=new PathFigure {StartPoint=new Point(end.X-10,end.Y-5),IsClosed=true,IsFilled=true};arrowFigure.Segments.Add(new LineSegment(end,true));arrowFigure.Segments.Add(new LineSegment(new Point(end.X-10,end.Y+5),true));var arrow=new System.Windows.Shapes.Path {Data=new PathGeometry(new[]{arrowFigure}),Fill=wire.Stroke,IsHitTestVisible=false};WireLayer.Children.Add(arrow);
-            var hit=new System.Windows.Shapes.Path { Data=geometry,Stroke=Brushes.Transparent,StrokeThickness=16,Cursor=Cursors.Hand,ToolTip="انتخاب اتصال؛ Delete برای حذف" }; hit.MouseLeftButtonDown+=(_,e)=>{if(busy)return; selectedWire=edge; selected=null; connecting=null; Focus(); DrawWires(); RenderSelection(); Inspect(); Status.Text="اتصال انتخاب شد؛ کلید Delete را برای حذف بزنید."; e.Handled=true;}; WireLayer.Children.Add(hit);
-            // Move the splice affordance off the curve so the whole connector remains visible.
-            var tangent=new Vector(horizontalDistance-direction*bend,end.Y-start.Y);
-            if(tangent.Length<.001)tangent=new Vector(direction,0);
-            tangent.Normalize();
-            var normal=new Vector(-tangent.Y,tangent.X);
-            var insertCenter=new Point((start.X+end.X)/2+normal.X*WireInsertOffset,(start.Y+end.Y)/2+normal.Y*WireInsertOffset);
+            var from=graph.Nodes.Single(node=>node.Id==edge.From);var to=graph.Nodes.Single(node=>node.Id==edge.To);var inputPorts=ModuleGraph.Inputs(to.Kind);int port=inputPorts.Keys.ToList().IndexOf(edge.Port);
+            var route=RouteWire(from,to,port,inputPorts.Count,occupiedButtons);var geometry=route.Geometry;
+            var wire=new System.Windows.Shapes.Path {Data=geometry,Stroke=edge==selectedWire?ResourceBrush("GraphSelection"):Brush(SocketColor(ModuleGraph.Output(from.Kind))),StrokeThickness=edge==selectedWire?4:2.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Opacity=.9,IsHitTestVisible=false};
+            if(edge.Port=="report")wire.StrokeDashArray=new DoubleCollection {4,3};WireLayer.Children.Add(wire);
+            var arrow=new System.Windows.Shapes.Path {Data=CreateArrowGeometry(route.End,route.EndTangent),Fill=wire.Stroke,IsHitTestVisible=false};WireLayer.Children.Add(arrow);
+            var hit=new System.Windows.Shapes.Path {Data=geometry,Stroke=Brushes.Transparent,StrokeThickness=16,Cursor=Cursors.Hand,ToolTip="انتخاب اتصال؛ Delete برای حذف"};
+            hit.MouseLeftButtonDown+=(_,e)=>{if(busy)return;selectedWire=edge;selected=null;connecting=null;Focus();DrawWires();RenderSelection();Inspect();Status.Text="اتصال انتخاب شد؛ کلید Delete را برای حذف بزنید.";e.Handled=true;};WireLayer.Children.Add(hit);
             var add=new Button {Content="+",Width=22,Height=22,Padding=new Thickness(0),FontSize=15,FontWeight=FontWeights.Bold,ToolTip="درج ماژول سازگار در این اتصال",Background=ResourceBrush("Surface"),Foreground=ResourceBrush("PrimaryText"),BorderBrush=ResourceBrush("Border")};
-            Canvas.SetLeft(add,insertCenter.X-add.Width/2); Canvas.SetTop(add,insertCenter.Y-add.Height/2); add.Click+=(_,e)=>{e.Handled=true;if(!busy)InsertOnWire(edge);}; WireLayer.Children.Add(add);
+            Canvas.SetLeft(add,route.InsertCenter.X-add.Width/2);Canvas.SetTop(add,route.InsertCenter.Y-add.Height/2);add.Click+=(_,e)=>{e.Handled=true;if(!busy)InsertOnWire(edge);};WireLayer.Children.Add(add);
+            occupiedButtons.Add(new Rect(route.InsertCenter.X-add.Width/2,route.InsertCenter.Y-add.Height/2,add.Width,add.Height));IncludeWireBounds(geometry.Bounds);IncludeWireBounds(((PathGeometry)arrow.Data).Bounds);IncludeWireBounds(new Rect(route.InsertCenter.X-add.Width/2,route.InsertCenter.Y-add.Height/2,add.Width,add.Height));
         }
+        ResizeGraphCanvasToContent();
     }
     private void InsertOnWire(ModuleEdge edge)
     {

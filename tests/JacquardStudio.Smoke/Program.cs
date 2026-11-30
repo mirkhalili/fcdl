@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using JacquardStudio;
@@ -1117,33 +1118,68 @@ internal static class Program
             var sourceVisualGrid=(System.Windows.Controls.Grid)nodeVisual.Child;var sourceContent=(System.Windows.Controls.Grid)sourceVisualGrid.Children[0];var sourceGlyphWell=sourceContent.Children.OfType<System.Windows.Controls.Grid>().Single();var sourceIcon=sourceGlyphWell.Children.OfType<System.Windows.Shapes.Path>().Single();
             Check(nodeVisual.Width==258 && nodeVisual.Height==124 && sourceShape is System.Windows.Shapes.Ellipse && Math.Abs(sourceShape.Width-60.8)<.01 && Math.Abs(sourceShape.Height-60.8)<.01 && Math.Abs(sourceIcon.Width-31.2)<.01 && Math.Abs(sourceIcon.Height-31.2)<.01,"node geometry and SVG icon are exactly 20 percent smaller while the card layout stays compact");
             var wireLayer=(System.Windows.Controls.Canvas)moduleWindow.FindName("WireLayer");var graphCanvasForWires=(System.Windows.Controls.Canvas)moduleWindow.FindName("GraphCanvas");
-            System.Windows.Shapes.Path[] VisibleWires()=>wireLayer.Children.OfType<System.Windows.Shapes.Path>().Where(path=>path.StrokeThickness==2.5 && path.Data is PathGeometry pathGeometry && pathGeometry.Figures.Any(figure=>figure.Segments.OfType<BezierSegment>().Any())).ToArray();
-            bool WiresStayWithinGaps()
+            System.Windows.Shapes.Path[] VisibleWires()=>wireLayer.Children.OfType<System.Windows.Shapes.Path>().Where(path=>path.StrokeThickness==2.5 && path.Data is PathGeometry pathGeometry && pathGeometry.Figures.Count==1 && pathGeometry.Figures[0].Segments.Count>0).ToArray();
+            System.Windows.Controls.Button[] WireInsertButtons()=>wireLayer.Children.OfType<System.Windows.Controls.Button>().Where(button=>Equals(button.ToolTip,"درج ماژول سازگار در این اتصال")).ToArray();
+            List<Point> FlattenWire(System.Windows.Shapes.Path path)
             {
-                foreach(var wire in VisibleWires())
+                var flattened=((PathGeometry)path.Data).GetFlattenedPathGeometry(.5,ToleranceType.Absolute);var figure=flattened.Figures.Single();var points=new List<Point>{figure.StartPoint};
+                foreach(var segment in figure.Segments){if(segment is LineSegment line)points.Add(line.Point);else if(segment is PolyLineSegment polyline)points.AddRange(polyline.Points);}
+                return points;
+            }
+            static bool InsideNode(ModuleNode node,Point point)=>point.X>node.X+.5 && point.X<node.X+258-.5 && point.Y>node.Y+.5 && point.Y<node.Y+124-.5;
+            static bool OnNodeEdge(ModuleNode node,Point point)=>point.X>=node.X-.1 && point.X<=node.X+258+.1 && point.Y>=node.Y-.1 && point.Y<=node.Y+124+.1 && (Math.Abs(point.X-node.X)<.1 || Math.Abs(point.X-(node.X+258))<.1 || Math.Abs(point.Y-node.Y)<.1 || Math.Abs(point.Y-(node.Y+124))<.1);
+            static double DistanceToRoute(Point point,IReadOnlyList<Point> points)
+            {
+                double result=double.PositiveInfinity;for(int i=1;i<points.Count;i++){var segment=points[i]-points[i-1];double length=segment.LengthSquared;double t=length<1e-9?0:Math.Clamp(((point-points[i-1]).X*segment.X+(point-points[i-1]).Y*segment.Y)/length,0,1);result=Math.Min(result,(point-(points[i-1]+segment*t)).Length);}return result;
+            }
+            bool WiresAvoidCards(ModuleGraph candidateGraph)
+            {
+                var wires=VisibleWires();if(wires.Length!=candidateGraph.Edges.Count)return false;
+                foreach(var pair in wires.Zip(candidateGraph.Edges))
                 {
-                    var figure=((PathGeometry)wire.Data).Figures.Single();var curve=(BezierSegment)figure.Segments.Single();double minX=Math.Min(figure.StartPoint.X,curve.Point3.X),maxX=Math.Max(figure.StartPoint.X,curve.Point3.X);
-                    if(curve.Point1.X<minX-.01 || curve.Point1.X>maxX+.01 || curve.Point2.X<minX-.01 || curve.Point2.X>maxX+.01)return false;
+                    var wire=pair.First;var edge=pair.Second;var points=FlattenWire(wire);var source=candidateGraph.Nodes.Single(node=>node.Id==edge.From);var target=candidateGraph.Nodes.Single(node=>node.Id==edge.To);
+                    if(points.Count<2 || !OnNodeEdge(source,points[0]) || !OnNodeEdge(target,points[^1]))return false;
+                    for(int segment=1;segment<points.Count;segment++)
+                    {
+                        var start=points[segment-1];var end=points[segment];int steps=Math.Max(1,(int)Math.Ceiling((end-start).Length/4));
+                        for(int step=0;step<=steps;step++)
+                        {
+                            if(segment==1 && step==0 || segment==points.Count-1 && step==steps)continue;
+                            var sample=start+(end-start)*((double)step/steps);
+                            foreach(var node in candidateGraph.Nodes)if(InsideNode(node,sample))return false;
+                        }
+                    }
+                    int childIndex=wireLayer.Children.IndexOf(wire);if(childIndex<0 || wireLayer.Children[childIndex+1] is not System.Windows.Shapes.Path arrow || arrow.Data is not PathGeometry arrowGeometry)return false;
+                    var arrowFigure=arrowGeometry.Figures.Single();var arrowLines=arrowFigure.Segments.OfType<LineSegment>().ToArray();if(arrowLines.Length!=2)return false;
+                    var baseCenter=new Point((arrowLines[0].Point.X+arrowLines[1].Point.X)/2,(arrowLines[0].Point.Y+arrowLines[1].Point.Y)/2);var arrowDirection=arrowFigure.StartPoint-baseCenter;var pathDirection=points[^1]-points[^2];
+                    if((arrowFigure.StartPoint-points[^1]).Length>.1 || arrowDirection.X*pathDirection.X+arrowDirection.Y*pathDirection.Y<=0)return false;
                 }
                 return true;
             }
-            bool InsertButtonsLeaveWireVisible()
+            bool InsertButtonsLeaveWireVisible(ModuleGraph candidateGraph)
             {
-                var buttons=wireLayer.Children.OfType<System.Windows.Controls.Button>().Where(button=>Equals(button.ToolTip,"درج ماژول سازگار در این اتصال")).ToArray();
-                if(buttons.Length!=moduleGraph.Edges.Count)return false;
-                foreach(var pair in VisibleWires().Zip(buttons))
+                var wires=VisibleWires();var buttons=WireInsertButtons();if(buttons.Length!=candidateGraph.Edges.Count || wires.Length!=buttons.Length)return false;
+                foreach(var pair in wires.Zip(buttons))
                 {
-                    var figure=((PathGeometry)pair.First.Data).Figures.Single();var curve=(BezierSegment)figure.Segments.Single();double x=(figure.StartPoint.X+curve.Point3.X)/2,y=(figure.StartPoint.Y+curve.Point3.Y)/2;
-                    double buttonX=System.Windows.Controls.Canvas.GetLeft(pair.Second)+pair.Second.Width/2,buttonY=System.Windows.Controls.Canvas.GetTop(pair.Second)+pair.Second.Height/2;
-                    double dx=buttonX-x,dy=buttonY-y;if(Math.Sqrt(dx*dx+dy*dy)<18)return false;
+                    var points=FlattenWire(pair.First);double x=System.Windows.Controls.Canvas.GetLeft(pair.Second)+pair.Second.Width/2,y=System.Windows.Controls.Canvas.GetTop(pair.Second)+pair.Second.Height/2;
+                    if(DistanceToRoute(new Point(x,y),points)<13)return false;
+                    var buttonBounds=new Rect(System.Windows.Controls.Canvas.GetLeft(pair.Second),System.Windows.Controls.Canvas.GetTop(pair.Second),pair.Second.Width,pair.Second.Height);
+                    if(candidateGraph.Nodes.Any(node=>buttonBounds.IntersectsWith(new Rect(node.X,node.Y,258,124))))return false;
                 }
                 return true;
             }
-            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresStayWithinGaps() && InsertButtonsLeaveWireVisible(),"connector curves remain continuous between nodes and insertion controls sit clear of the wire path");
+            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresAvoidCards(moduleGraph) && InsertButtonsLeaveWireVisible(moduleGraph),"every connector reaches its node boundaries, avoids node cards, points its arrow at the destination, and leaves room for the splice control");
             Check(graphCanvasForWires.Children.IndexOf(wireLayer)<graphCanvasForWires.Children.IndexOf(nodeLayer) && nodeVisual.Background==Brushes.Transparent,"node labels remain in a transparent layer above connector lines");
             var originalNodePositions=moduleGraph.Nodes.Select(node=>(node.X,node.Y)).ToArray();moduleGraph.Arrange(3,4);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
-            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresStayWithinGaps() && InsertButtonsLeaveWireVisible(),"arranged node layouts keep every connection visible without overshooting or overlay buttons");
+            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresAvoidCards(moduleGraph) && InsertButtonsLeaveWireVisible(moduleGraph),"arranged graph routes backward wires through clear lanes instead of hiding them behind intermediate nodes");
             for(int i=0;i<moduleGraph.Nodes.Count;i++){moduleGraph.Nodes[i].X=originalNodePositions[i].X;moduleGraph.Nodes[i].Y=originalNodePositions[i].Y;}typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            var routingGraph=new ModuleGraph();var reverseSource=routingGraph.Add(ModuleKind.Load,4500,100);var reverseTarget=routingGraph.Add(ModuleKind.Resize,4100,100);routingGraph.Connect(reverseSource.Id,reverseTarget.Id,"image");
+            var downSource=routingGraph.Add(ModuleKind.Load,5000,100);var downTarget=routingGraph.Add(ModuleKind.Resize,5000,350);routingGraph.Connect(downSource.Id,downTarget.Id,"image");
+            var upSource=routingGraph.Add(ModuleKind.Load,5500,400);var upTarget=routingGraph.Add(ModuleKind.Resize,5500,100);routingGraph.Connect(upSource.Id,upTarget.Id,"image");
+            typeof(ModuleWindow).GetField("graph",moduleFlags)!.SetValue(moduleWindow,routingGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            var reversePortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[1]).Child).Children[1];var downPortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[3]).Child).Children[1];var upPortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[5]).Child).Children[1];
+            Check(WiresAvoidCards(routingGraph) && InsertButtonsLeaveWireVisible(routingGraph) && System.Windows.Controls.Canvas.GetLeft(reversePortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())>240 && System.Windows.Controls.Canvas.GetTop(downPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())==0 && System.Windows.Controls.Canvas.GetTop(upPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())>100,"reverse, downward, and upward links use matching edge sockets and correctly oriented arrowheads");
+            typeof(ModuleWindow).GetField("graph",moduleFlags)!.SetValue(moduleWindow,moduleGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             Check(ModuleIcons.BackgroundColor(visualNode.Kind) is null && ((SolidColorBrush)sourceShape.Fill).Color==((SolidColorBrush)app.FindResource("GraphSourceImage")).Color,"source nodes use the reference soft category palette, not a heavy rectangular card");
             var multiInputNode=moduleGraph.Add(ModuleKind.Compare,2450,500);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             var multiCard=(System.Windows.Controls.Border)nodeLayer.Children[^1];var multiVisual=(System.Windows.Controls.Grid)multiCard.Child;var multiLayout=(System.Windows.Controls.Grid)multiVisual.Children[0];
