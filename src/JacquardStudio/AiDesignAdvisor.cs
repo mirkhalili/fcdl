@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Media.Imaging;
@@ -11,6 +12,7 @@ namespace JacquardStudio;
 public static class AiDesignAdvisor
 {
     public const string DefaultBaseUrl = "http://127.0.0.1:8082/v1";
+    public const string DefaultPrompt = "برای آماده‌سازی این طرح ژاکارد، پیشنهاد کوتاه و کاربردی دربارهٔ نقش، رنگ‌ها، کنتراست، راپورت و نکات تار و پود بنویس.";
     private const int MaxImageBytes = 25 * 1024 * 1024;
     private const int MaxResponseBytes = 1024 * 1024;
     private static readonly HttpClient SharedClient = new() { Timeout = TimeSpan.FromMinutes(2) };
@@ -22,13 +24,22 @@ public static class AiDesignAdvisor
             uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp ||
             !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) ||
             !string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.AbsolutePath) && uri.AbsolutePath.Contains("..", StringComparison.Ordinal))
-            throw new ArgumentException("نشانی پایهٔ API معتبر نیست؛ از HTTPS یا نشانی محلی FCC استفاده کنید.");
+            throw new ArgumentException("نشانی پایهٔ FCC معتبر نیست؛ نشانی محلی با مسیر پایه مانند /v1 را وارد کنید.");
 
         if (!uri.IsLoopback)
             throw new ArgumentException("برای حفظ اتصال FCC-only، نشانی API باید روی همین رایانه باشد (localhost یا 127.0.0.1).");
 
-        return new Uri(uri.GetLeftPart(UriPartial.Path).TrimEnd('/'), UriKind.Absolute);
+        string basePath = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+        foreach (string endpointSuffix in new[] { "/chat/completions", "/models" })
+            if (basePath.EndsWith(endpointSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                basePath = basePath[..^endpointSuffix.Length];
+                break;
+            }
+        return new Uri(basePath, UriKind.Absolute);
     }
+
+    public static string PromptFingerprint(string prompt) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)));
 
     public static async Task<IReadOnlyList<string>> ListModelsAsync(
         string baseUrl,
@@ -37,20 +48,29 @@ public static class AiDesignAdvisor
         CancellationToken cancellationToken = default)
     {
         Uri root = ValidateBaseUrl(baseUrl);
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, root.AbsolutePath.TrimEnd('/') + "/models?view=messages"));
+        string modelPath = root.AbsolutePath.TrimEnd('/') + "/models";
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, modelPath));
         AddBearer(request, apiKey);
         using var response = await SendAsync(request, client, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(response);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(await ReadBoundedAsync(response, MaxResponseBytes, cancellationToken).ConfigureAwait(false));
-        if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("فهرست مدل‌های سرویس قالب شناخته‌شده‌ای ندارد.");
+
+        JsonElement data;
+        if (document.RootElement.ValueKind == JsonValueKind.Array) data = document.RootElement;
+        else if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("data", out data) && data.ValueKind == JsonValueKind.Array) { }
+        else if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("models", out data) && data.ValueKind == JsonValueKind.Array) { }
+        else throw new InvalidDataException("پاسخ FCC فهرست مدل‌ها را ندارد؛ انتظار آرایهٔ data یا models می‌رفت.");
 
         var models = new List<string>();
         foreach (var item in data.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String)
-                continue;
-            var value = id.GetString();
+            string? value = null;
+            if (item.ValueKind == JsonValueKind.String) value = item.GetString();
+            else if (item.ValueKind == JsonValueKind.Object)
+            {
+                if (item.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String) value = id.GetString();
+                else if (item.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String) value = name.GetString();
+            }
             if (!string.IsNullOrWhiteSpace(value) && value.Length <= 200 && !models.Contains(value, StringComparer.Ordinal))
                 models.Add(value);
             if (models.Count == 200) break;
@@ -58,25 +78,47 @@ public static class AiDesignAdvisor
         return models;
     }
 
-    public static async Task<string> SuggestAsync(
+    /// <summary>Compatibility overload; new requests should pass an explicit prompt.</summary>
+    public static Task<string> SuggestAsync(
         BitmapSource design,
+        string model,
+        string baseUrl = DefaultBaseUrl,
+        string? apiKey = null,
+        HttpClient? client = null,
+        CancellationToken cancellationToken = default) =>
+        SuggestAsync(design, DefaultPrompt, model, baseUrl, apiKey, client, cancellationToken);
+
+    public static async Task<string> SuggestAsync(
+        BitmapSource? design,
+        string prompt,
         string model,
         string baseUrl = DefaultBaseUrl,
         string? apiKey = null,
         HttpClient? client = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(design);
+        if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > 4000)
+            throw new ArgumentException("پرامپت باید بین ۱ تا ۴۰۰۰ نویسه باشد.");
         if (string.IsNullOrWhiteSpace(model) || model.Length > 200)
             throw new ArgumentException("یک شناسهٔ مدل معتبر وارد کنید.");
-        if ((long)design.PixelWidth * design.PixelHeight > DesignProcessor.MaxPixels)
+        if (design is not null && (long)design.PixelWidth * design.PixelHeight > DesignProcessor.MaxPixels)
             throw new ArgumentException("تصویر طرح باید حداکثر چهار میلیون پیکسل باشد.");
 
         Uri root = ValidateBaseUrl(baseUrl);
         var endpoint = new Uri(root, root.AbsolutePath.TrimEnd('/') + "/chat/completions");
-        byte[] png = EncodePng(design);
-        if (png.Length > MaxImageBytes) throw new ArgumentException("تصویر ارسالی بیش از ۲۵ مگابایت است.");
-        string dataUrl = "data:image/png;base64," + Convert.ToBase64String(png);
+        object userContent = prompt.Trim();
+        if (design is not null)
+        {
+            byte[] png = EncodePng(design);
+            if (png.Length > MaxImageBytes) throw new ArgumentException("تصویر ارسالی بیش از ۲۵ مگابایت است.");
+            string dataUrl = "data:image/png;base64," + Convert.ToBase64String(png);
+            string imagePrompt = $"{prompt.Trim()}\n\nابعاد تصویر پیوست: {design.PixelWidth} × {design.PixelHeight} پیکسل.";
+            userContent = new object[]
+            {
+                new { type = "text", text = imagePrompt },
+                new { type = "image_url", image_url = new { url = dataUrl, detail = "high" } }
+            };
+        }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -92,26 +134,24 @@ public static class AiDesignAdvisor
                 new
                 {
                     role = "system",
-                    content = "You are a careful textile and Jacquard design advisor. Analyze the supplied artwork and return a concise, practical design brief in Persian. Describe motif, palette, repeat/rapport, contrast, and useful warp/weft considerations. Distinguish observations from suggestions. Never claim that an image is a machine-ready loom file, and do not invent dimensions or machine compatibility."
+                    content = "You are a careful textile and Jacquard design advisor. Answer the user's prompt in Persian, clearly distinguishing observations from suggestions. If artwork is attached, analyze its motif, palette, contrast, and repeat/rapport. If no artwork is attached, answer from the text alone and do not pretend to have seen an image. Never claim that a suggestion is a machine-ready loom file, and do not invent dimensions or machine compatibility."
                 },
-                new
-                {
-                    role = "user",
-                    content = new object[]
-                    {
-                        new { type = "text", text = $"برای این طرح با ابعاد {design.PixelWidth} × {design.PixelHeight} پیکسل، پیشنهاد حرفه‌ای برای آماده‌سازی نقش ژاکارد بنویس. خروجی را کوتاه، فارسی، کاربردی و قابل بازبینی نگه دار." },
-                        new { type = "image_url", image_url = new { url = dataUrl, detail = "high" } }
-                    }
-                }
+                new { role = "user", content = userContent }
             }
         }), Encoding.UTF8, "application/json");
 
         using var response = await SendAsync(request, client, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(response);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(await ReadBoundedAsync(response, MaxResponseBytes, cancellationToken).ConfigureAwait(false));
-        if (!document.RootElement.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0 ||
-            !choices[0].TryGetProperty("message", out var message) || !message.TryGetProperty("content", out var content))
-            throw new InvalidDataException("پاسخ مدل شامل پیشنهاد متنی نیست.");
+        JsonElement content;
+        bool hasContent = false;
+        if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("choices", out var choices) &&
+            choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0 && choices[0].ValueKind == JsonValueKind.Object &&
+            choices[0].TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object && message.TryGetProperty("content", out content))
+            hasContent = true;
+        else if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("content", out content))
+            hasContent = true;
+        if (!hasContent) throw new InvalidDataException("پاسخ FCC شامل متن پیشنهاد نیست.");
 
         string text = ReadText(content).Trim();
         if (text.Length is < 1 or > 12000) throw new InvalidDataException("پاسخ مدل خالی یا بیش از حد طولانی است.");
@@ -151,10 +191,16 @@ public static class AiDesignAdvisor
     private static Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, HttpClient? client, CancellationToken cancellationToken) =>
         (client ?? SharedClient).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
-    private static void EnsureSuccess(HttpResponseMessage response)
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"سرویس پیشنهاد هوش مصنوعی پاسخ HTTP {(int)response.StatusCode} داد؛ نشانی، مدل و تنظیمات FCC را بررسی کنید.");
+        if (response.IsSuccessStatusCode) return;
+        string detail = string.Empty;
+        try { detail = Encoding.UTF8.GetString(await ReadBoundedAsync(response, 4096, cancellationToken).ConfigureAwait(false)); }
+        catch (IOException) { }
+        detail = string.Join(' ', detail.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (detail.Length > 500) detail = detail[..500] + "…";
+        string suffix = string.IsNullOrWhiteSpace(detail) ? string.Empty : " · " + detail;
+        throw new InvalidOperationException($"FCC پاسخ HTTP {(int)response.StatusCode} ({response.ReasonPhrase}) داد{suffix}");
     }
 
     private static async Task<byte[]> ReadBoundedAsync(HttpResponseMessage response, int maximum, CancellationToken cancellationToken)
@@ -172,5 +218,4 @@ public static class AiDesignAdvisor
         }
         return output.ToArray();
     }
-
 }

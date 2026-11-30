@@ -106,6 +106,7 @@ public sealed class VectorDesignDocument
     public int Height { get; set; }
     public int ActiveLayer { get; set; }
     public List<VectorDesignLayer> Layers { get; set; } = new();
+    public VectorStudioSettings Studio { get; set; } = new();
 
     public VectorDesignDocument(int width = 640, int height = 480)
     {
@@ -122,7 +123,8 @@ public sealed class VectorDesignDocument
         Width = Width,
         Height = Height,
         ActiveLayer = ActiveLayer,
-        Layers = Layers.Select(layer => layer.Clone()).ToList()
+        Layers = Layers.Select(layer => layer.Clone()).ToList(),
+        Studio = Studio.Clone()
     };
 
     public void Validate()
@@ -131,6 +133,8 @@ public sealed class VectorDesignDocument
             throw new InvalidDataException("ابعاد صفحه برداری باید مثبت و حداکثر چهار میلیون پیکسل باشد.");
         if (Layers is null || Layers.Count is < 1 or > 64 || ActiveLayer < 0 || ActiveLayer >= Layers.Count)
             throw new InvalidDataException("تعداد لایه‌ها یا لایه فعال معتبر نیست.");
+        if (Studio is null) throw new InvalidDataException("تنظیمات استودیوی برداری خالی است.");
+        Studio.Validate();
         int objectCount = 0, nodeCount = 0;
         foreach (var layer in Layers)
         {
@@ -242,7 +246,8 @@ public sealed class VectorDesignDocument
             new XAttribute("height", Height.ToString(Invariant) + "px"),
             new XAttribute("viewBox", FormattableString.Invariant($"0 0 {Width} {Height}")),
             new XElement(svg + "rect", new XAttribute("id", "page-background"), new XAttribute("x", "0"), new XAttribute("y", "0"),
-                new XAttribute("width", Width.ToString(Invariant)), new XAttribute("height", Height.ToString(Invariant)), new XAttribute("fill", "#FFFFFF")));
+                new XAttribute("width", Width.ToString(Invariant)), new XAttribute("height", Height.ToString(Invariant)), new XAttribute("fill", Studio.BackgroundColor)));
+        Studio.WriteSvgAttributes(root);
 
         for (int layerIndex = 0; layerIndex < Layers.Count; layerIndex++)
         {
@@ -359,7 +364,7 @@ public sealed class VectorDesignDocument
             if (root.Attribute("height") is null) rawHeight = declaredViewBox.Height;
         }
         int width = Dimension(rawWidth), height = Dimension(rawHeight);
-        var document = new VectorDesignDocument(width, height);
+        var document = new VectorDesignDocument(width, height) { Studio = VectorStudioSettings.ReadSvg(root) };
         document.Layers.Clear();
         document.Layers.Add(new VectorDesignLayer { Name = "لایه ۱" });
         document.ActiveLayer = 0;
@@ -512,6 +517,13 @@ public sealed class VectorDesignDocument
         return path;
     }
 
+    public static VectorDesignPath RoundedRectanglePath(double x, double y, double width, double height, double radius)
+    {
+        if (!double.IsFinite(radius) || radius < 0) throw new ArgumentOutOfRangeException(nameof(radius));
+        double clampedRadius = Math.Min(radius, Math.Min(Math.Abs(width), Math.Abs(height)) / 2);
+        return RectanglePath(x, y, width, height, clampedRadius, clampedRadius);
+    }
+
     public static VectorDesignPath EllipsePath(double left, double top, double right, double bottom)
     {
         double rx = Math.Abs(right - left) / 2, ry = Math.Abs(bottom - top) / 2, cx = (right + left) / 2, cy = (bottom + top) / 2, k = 0.5522847498307936;
@@ -600,7 +612,7 @@ public sealed class VectorDesignDocument
         TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Aliased);
         using (var dc = visual.RenderOpen())
         {
-            dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, targetWidth, targetHeight));
+            dc.DrawRectangle(MakeBrush(Studio.BackgroundColor, 1) ?? Brushes.White, null, new Rect(0, 0, targetWidth, targetHeight));
             dc.PushTransform(new ScaleTransform((double)targetWidth / Width, (double)targetHeight / Height));
             foreach (var layer in Layers)
             {
@@ -611,6 +623,7 @@ public sealed class VectorDesignDocument
                     DrawObject(dc, item);
                 }
             }
+            VectorStudioRenderer.DrawFabricTexture(dc, new Rect(0, 0, Width, Height), Studio.FabricTexture, Studio.FabricOpacity);
             dc.Pop();
         }
         var output = new RenderTargetBitmap(targetWidth, targetHeight, 96, 96, PixelFormats.Pbgra32);

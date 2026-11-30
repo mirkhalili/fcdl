@@ -16,22 +16,26 @@ namespace JacquardStudio;
 /// <summary>Inkscape-inspired, theme-aware SVG workspace with editable Bézier paths and layers.</summary>
 public sealed class VectorEditorWindow : Window
 {
-    private enum Tool { Select, Nodes, Bezier, Curve, ConvertLineToBezier, Pencil, SmoothPath, Rectangle, Ellipse, Star, Line, Text, Zoom }
+    private enum Tool { Select, Nodes, Bezier, Curve, ConvertLineToBezier, Pencil, SmoothPath, Rectangle, Ellipse, Star, Spiral, Stamp, Line, Text, Dropper, Pan, Zoom }
     private static readonly (Tool Tool, string Name, string Shortcut, string Glyph)[] ToolSpecs =
     {
-        (Tool.Select, "انتخاب و جابه‌جایی", "F1", "M5,3 L19,15 12,15 9,21 Z"),
+        (Tool.Select, "انتخاب و جابه‌جایی", "S / F1", "M5,3 L19,15 12,15 9,21 Z"),
         (Tool.Nodes, "ویرایش گره‌ها و دسته‌ها", "N", "M4,4 H20 V20 H4 Z M4,4 L20,20 M20,4 L4,20"),
+        (Tool.Curve, "منحنی سه‌مرحله‌ای؛ آغاز، پایان، قوس؛ Shift برای تقارن", "C", "M3,17 C7,2 17,2 21,17 M3,17 L21,17 M12,4 V2"),
         (Tool.Bezier, "قلم بزیه؛ کلیک برای گوشه و کشیدن برای منحنی", "B", "M4,19 C4,5 20,5 20,19 M4,19 H20 M4,19 L4,16 M20,19 L20,16"),
-        (Tool.Curve, "منحنی بزیه سه‌مرحله‌ای؛ آغاز، پایان، قوس؛ Shift برای تقارن", "C", "M3,17 C7,2 17,2 21,17 M3,17 L21,17 M12,4 V2"),
-        (Tool.ConvertLineToBezier, "تبدیل خط مستقیم به منحنی بزیه قابل ویرایش", "K", "M4,19 L20,5 M4,19 L8,19 M20,5 L16,5 M11,12 L8,9 M13,12 L16,15"),
+        (Tool.ConvertLineToBezier, "تبدیل پاره‌خط مستقیم به منحنی بزیه", "G", "M4,19 L20,5 M4,19 L8,19 M20,5 L16,5 M11,12 L8,9 M13,12 L16,15"),
         (Tool.Pencil, "مداد آزاد", "P", "M4,20 L6,14 16,4 20,8 10,18 Z M6,14 L10,18"),
-        (Tool.SmoothPath, "هموارسازی هوشمند خط آزاد به منحنی بزیهٔ قابل ویرایش", "S", "M3,18 C6,18 6,6 10,9 C13,12 14,17 17,10 C19,6 20,5 21,5"),
-        (Tool.Rectangle, "مستطیل", "R", "M4,5 H20 V19 H4 Z"),
+        (Tool.SmoothPath, "هموارسازی خط آزاد به منحنی بزیهٔ استاندارد", "K", "M3,18 C6,18 6,6 10,9 C13,12 14,17 17,10 C19,6 20,5 21,5"),
+        (Tool.Rectangle, "مستطیل و مربع", "R", "M4,5 H20 V19 H4 Z"),
         (Tool.Ellipse, "بیضی و دایره", "E", "M12,4 C17,4 20,7 20,12 C20,17 17,20 12,20 C7,20 4,17 4,12 C4,7 7,4 12,4 Z"),
-        (Tool.Star, "ستاره و چندضلعی", "*", "M12,3 L14.5,9 21,9.5 16,14 17.5,21 12,17.5 6.5,21 8,14 3,9.5 9.5,9 Z"),
+        (Tool.Star, "ستاره و چندضلعی", "Y", "M12,3 L14.5,9 21,9.5 16,14 17.5,21 12,17.5 6.5,21 8,14 3,9.5 9.5,9 Z"),
+        (Tool.Spiral, "مارپیچ اسلیمی", "I", "M12,12 C12,9 15,9 16,11 C18,15 13,18 9,16 C4,13 6,6 12,5 C18,4 21,9 20,14"),
+        (Tool.Stamp, "مهر موتیف‌های پارچه", "M", "M12,3 C7,8 5,13 8,17 C10,20 15,20 17,16 C20,11 15,6 12,3 Z M7,20 H17"),
         (Tool.Line, "خط مستقیم", "L", "M4,20 L20,4 M4,20 H8 M20,4 V8"),
         (Tool.Text, "متن برداری", "T", "M4,5 H20 M12,5 V20 M8,20 H16"),
-        (Tool.Zoom, "بزرگ‌نمایی روی صفحه", "Z", "M10,4 A6,6 0 1 0 10,16 A6,6 0 1 0 10,4 M15,15 L21,21")
+        (Tool.Dropper, "قطره‌چکان رنگ", "D", "M5,19 L15,9 M13,5 L19,11 M4,20 L8,19 5,16 Z"),
+        (Tool.Pan, "جابه‌جایی بوم", "H / Space", "M12,3 V21 M3,12 H21 M12,3 L9,6 M12,3 L15,6 M21,12 L18,9 M21,12 L18,15 M12,21 L9,18 M12,21 L15,18 M3,12 L6,9 M3,12 L6,15"),
+        (Tool.Zoom, "بزرگ‌نمایی؛ Shift برای کوچک‌نمایی", "Z", "M10,4 A6,6 0 1 0 10,16 A6,6 0 1 0 10,4 M15,15 L21,21")
     };
     private static readonly string[] Swatches = { "#171717", "#FFFFFF", "#C9A58B", "#D9A441", "#7CC5B7", "#6CA0D9", "#A981C5", "#D9726C", "#506276", "#A9B1B9", "#2F755A", "#E7B5A9", "#E8E1D9", "#60514A", "#91A66E", "#3C4652" };
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -46,8 +50,39 @@ public sealed class VectorEditorWindow : Window
     private readonly Button finishPathButton;
     private readonly Button cancelPathButton;
     private readonly List<ToggleButton> toolButtons = new();
+    private readonly List<Button> repeatButtons = new();
     private readonly List<VectorDesignDocument> undo = new(), redo = new();
-    private readonly ListBox layerList = new() { SelectionMode = SelectionMode.Single, MinHeight = 96, MaxHeight = 180, Margin = new Thickness(0, 4, 0, 6) };
+    private readonly ListBox layerList = new() { SelectionMode = SelectionMode.Single, MinHeight = 76, MaxHeight = 140, Margin = new Thickness(0, 4, 0, 6) };
+    private readonly ListBox objectList = new() { SelectionMode = SelectionMode.Extended, MinHeight = 120, MaxHeight = 270, Margin = new Thickness(0, 4, 0, 6) };
+    private readonly StackPanel colorwayPanel = new();
+    private readonly StackPanel separationPanel = new();
+    private readonly TextBlock objectCountText = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock separationCountText = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock fabricOpacityValue = new() { MinWidth = 38, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
+    private readonly CheckBox symmetryQuickEnabled = new() { Content = "تقارن", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 6, 0) };
+    private readonly CheckBox symmetryEnabled = new() { Content = "ترسیم قرینه فعال", Margin = new Thickness(1, 2, 1, 4) };
+    private readonly CheckBox symmetryGuides = new() { Content = "نمایش خطوط راهنمای تقسیم‌بندی", Margin = new Thickness(1, 2, 1, 4) };
+    private readonly CheckBox showFrame = new() { Content = "نمایش کادر راپورت", Margin = new Thickness(1, 2, 1, 4) };
+    private readonly CheckBox showGrid = new() { Content = "نمایش شبکهٔ بوم", Margin = new Thickness(1, 2, 1, 4) };
+    private readonly ComboBox repeatModeSelector = new() { MinWidth = 130, Margin = new Thickness(2) };
+    private readonly ComboBox quickSymmetryMode = new() { MinWidth = 118, Margin = new Thickness(2) };
+    private readonly ComboBox quickSymmetrySegments = new() { Width = 68, Margin = new Thickness(2) };
+    private readonly ComboBox symmetryModeSelector = new() { MinWidth = 150, Margin = new Thickness(2) };
+    private readonly ComboBox fabricTextureSelector = new() { MinWidth = 150, Margin = new Thickness(2) };
+    private readonly TextBox symmetrySegmentsText = new() { Width = 74, Text = "4", FlowDirection = FlowDirection.LeftToRight };
+    private readonly ColorSwatch backgroundSwatch = new("#F7F5F0", "رنگ زمینهٔ پارچه");
+    private readonly Slider fabricOpacitySlider = new() { Minimum = 0, Maximum = 100, Value = 30, TickFrequency = 5, IsSnapToTickEnabled = false, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
+    private readonly Slider starInnerRatioSlider = new() { Minimum = .2, Maximum = .8, Value = .46, TickFrequency = .02, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
+    private readonly Slider roundnessSlider = new() { Minimum = 0, Maximum = 30, Value = 6, TickFrequency = 1, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
+    private readonly Slider spiralTurnsSlider = new() { Minimum = 1, Maximum = 8, Value = 3, TickFrequency = 1, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
+    private readonly Slider stampScaleSlider = new() { Minimum = .25, Maximum = 3, Value = 1, TickFrequency = .25, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
+    private readonly Slider textSizeSlider = new() { Minimum = 10, Maximum = 96, Value = 28, TickFrequency = 2, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
+    private readonly CheckBox starPolygonCheck = new() { Content = "چندضلعی (بدون فرورفتگی)", Margin = new Thickness(1, 3, 1, 2) };
+    private readonly ComboBox stampSelector = new() { MinWidth = 150, Margin = new Thickness(2) };
+    private readonly VectorRuler horizontalRuler = new() { Orientation = Orientation.Horizontal, Height = 22 };
+    private readonly VectorRuler verticalRuler = new() { Orientation = Orientation.Vertical, Width = 22 };
+    private VectorMockupSurface mockupSurface = new();
+    private Window? mockupWindow;
     private readonly TextBox pageWidth = new() { Width = 82, Text = "640", FlowDirection = FlowDirection.LeftToRight };
     private readonly TextBox pageHeight = new() { Width = 82, Text = "480", FlowDirection = FlowDirection.LeftToRight };
     private readonly TextBox fillOpacityText = new() { Width = 55, Text = "100", FlowDirection = FlowDirection.LeftToRight };
@@ -59,18 +94,22 @@ public sealed class VectorEditorWindow : Window
     private readonly ColorSwatch strokeSwatch = new("#242424", "رنگ دورخط");
     private readonly TextBlock selectionInfo = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(1, 4, 1, 3) };
     private readonly StackPanel textObjectPanel = new() { Visibility = Visibility.Collapsed };
-    private readonly Slider starPointsSlider = new() { Minimum = 3, Maximum = 16, Value = 5, TickFrequency = 1, IsSnapToTickEnabled = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
-    private readonly TextBlock starPointsValue = new() { Text = "۵", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4) };
+    private readonly Slider starPointsSlider = new() { Minimum = 3, Maximum = 16, Value = 6, TickFrequency = 1, IsSnapToTickEnabled = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(2, 4, 2, 2) };
+    private readonly TextBlock starPointsValue = new() { Text = "۶", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4) };
     private readonly Slider curveFitToleranceSlider = new() { Name = "BezierFitTolerance", Minimum = 0.5, Maximum = 12, Value = 2, TickFrequency = 0.5, IsSnapToTickEnabled = false, Width = 86, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(3, 4, 3, 2), ToolTip = "تلرانس برازش به پیکسل؛ مقدار کمتر شکل را دقیق‌تر و با گره‌های بیشتر حفظ می‌کند." };
     private readonly TextBlock curveFitToleranceValue = new() { Text = "2 px", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 5, 0), MinWidth = 35 };
     private BitmapSource? referenceImage;
     private string fillValue = "#C9A58B";
     private string strokeValue = "#242424";
+    private string stampId = "boteh";
     private bool fillEnabled = true;
     private bool strokeEnabled = true;
     private double zoom = 1;
     private Tool tool = Tool.Select;
     private Guid? selectedObjectId;
+    private readonly List<Guid> selectedObjectIds = new();
+    private string? isolatedColor;
+    private VectorDesignDocument? featureSliderOrigin;
     private bool updatingUi;
     private bool dirty;
     private bool accepted;
@@ -104,6 +143,10 @@ public sealed class VectorEditorWindow : Window
     private int movingNodeIndex = -1;
     private int movingHandleKind;
     private bool constrainAspect;
+    private bool panning;
+    private Point panStart;
+    private double panStartHorizontalOffset;
+    private double panStartVerticalOffset;
 
     public string? ResultSvg { get; private set; }
     public BitmapSource? ResultImage { get; private set; }
@@ -131,18 +174,80 @@ public sealed class VectorEditorWindow : Window
         redoButton = ToolbarButton("↷", "بازانجام (Ctrl+Y)", Redo);
         finishPathButton = ToolbarButton("✓ پایان مسیر", "پایان مسیر جاری (Enter)", FinishActivePath);
         cancelPathButton = ToolbarButton("× لغو مسیر", "لغو مسیر جاری (Escape)", CancelActivePath, danger: true);
+        InitializeStudioSelectors();
 
         Content = BuildShell();
         PreviewKeyDown += Window_KeyDown;
         Closing += Window_Closing;
-        Loaded += (_, _) => { FitPage(); surface.Focus(); };
+        Loaded += (_, _) => { FitPage(); RefreshRulers(); surface.Focus(); };
         fillSwatch.ColorChanged += (_, _) => { fillValue = fillSwatch.Value; fillEnabled = true; ApplyStyle(); };
         strokeSwatch.ColorChanged += (_, _) => { strokeValue = strokeSwatch.Value; strokeEnabled = true; ApplyStyle(); };
+        backgroundSwatch.ColorChanged += (_, _) => { if (!updatingUi) Mutate(() => document.Studio.BackgroundColor = backgroundSwatch.Value); };
         layerList.SelectionChanged += LayerSelection_Changed;
+        objectList.SelectionChanged += ObjectSelection_Changed;
+        repeatModeSelector.SelectionChanged += RepeatMode_Changed;
+        quickSymmetryMode.SelectionChanged += SymmetryMode_Changed;
+        symmetryModeSelector.SelectionChanged += SymmetryMode_Changed;
+        quickSymmetrySegments.SelectionChanged += SymmetrySegments_Changed;
+        fabricTextureSelector.SelectionChanged += FabricTexture_Changed;
+        stampSelector.SelectionChanged += (_, _) => { if (!updatingUi && stampSelector.SelectedValue is string value) stampId = value; };
+        symmetrySegmentsText.KeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplySymmetrySegments(); e.Handled = true; } };
+        symmetrySegmentsText.LostKeyboardFocus += (_, _) => ApplySymmetrySegments();
+        symmetryQuickEnabled.Checked += SymmetryToggle_Changed; symmetryQuickEnabled.Unchecked += SymmetryToggle_Changed;
+        symmetryEnabled.Checked += SymmetryToggle_Changed; symmetryEnabled.Unchecked += SymmetryToggle_Changed;
+        symmetryGuides.Checked += SymmetryGuides_Changed; symmetryGuides.Unchecked += SymmetryGuides_Changed;
+        showFrame.Checked += FrameToggle_Changed; showFrame.Unchecked += FrameToggle_Changed;
+        showGrid.Checked += GridToggle_Changed; showGrid.Unchecked += GridToggle_Changed;
+        starPolygonCheck.Checked += (_, _) => RefreshSurface(); starPolygonCheck.Unchecked += (_, _) => RefreshSurface();
         starPointsSlider.ValueChanged += (_, _) => { starPointsValue.Text = ((int)Math.Round(starPointsSlider.Value)).ToString(Invariant); RefreshSurface(); };
+        starInnerRatioSlider.ValueChanged += (_, _) => RefreshSurface();
+        roundnessSlider.ValueChanged += (_, _) => RefreshSurface();
+        spiralTurnsSlider.ValueChanged += (_, _) => RefreshSurface();
+        stampScaleSlider.ValueChanged += (_, _) => RefreshSurface();
+        textSizeSlider.ValueChanged += (_, _) => RefreshSurface();
+        fabricOpacitySlider.PreviewMouseLeftButtonDown += (_, _) => featureSliderOrigin ??= document.Clone();
+        fabricOpacitySlider.PreviewMouseLeftButtonUp += (_, _) => FinishFabricOpacityGesture();
+        fabricOpacitySlider.KeyDown += (_, _) => featureSliderOrigin ??= document.Clone();
+        fabricOpacitySlider.KeyUp += (_, _) => FinishFabricOpacityGesture();
+        fabricOpacitySlider.ValueChanged += FabricOpacity_Changed;
         curveFitToleranceSlider.ValueChanged += (_, _) => curveFitToleranceValue.Text = curveFitToleranceSlider.Value.ToString("0.#", Invariant) + " px";
+        drawingScroll.ScrollChanged += (_, _) => { RefreshRulers(); surface.InvalidateVisual(); };
         AutomationProperties.SetName(curveFitToleranceSlider, "تلرانس حفظ شکل در هموارسازی بزیه به پیکسل");
+        AutomationProperties.SetName(fabricOpacitySlider, "شفافیت بافت پارچه");
         RefreshAll();
+    }
+
+    private void InitializeStudioSelectors()
+    {
+        repeatModeSelector.SelectedValuePath = nameof(ComboBoxItem.Tag);
+        (VectorRepeatMode Mode, string Label)[] repeats =
+        {
+            (VectorRepeatMode.Off, "تک‌تایل"), (VectorRepeatMode.Grid, "ساده · Grid"), (VectorRepeatMode.HalfDrop, "نیم‌سقوط · Half-Drop"),
+            (VectorRepeatMode.Brick, "آجری · Brick"), (VectorRepeatMode.Mirror, "آینه‌ای · Mirror")
+        };
+        foreach (var (mode, label) in repeats) repeatModeSelector.Items.Add(new ComboBoxItem { Content = label, Tag = mode });
+        quickSymmetryMode.SelectedValuePath = nameof(ComboBoxItem.Tag);
+        symmetryModeSelector.SelectedValuePath = nameof(ComboBoxItem.Tag);
+        foreach (var (mode, label) in new[] { (VectorSymmetryMode.Mirror, "قرینه آینه‌ای"), (VectorSymmetryMode.Rotate, "چرخشی غیرقرینه") })
+        {
+            quickSymmetryMode.Items.Add(new ComboBoxItem { Content = label, Tag = mode });
+            symmetryModeSelector.Items.Add(new ComboBoxItem { Content = label, Tag = mode });
+        }
+        quickSymmetrySegments.SelectedValuePath = nameof(ComboBoxItem.Tag);
+        foreach (int count in Enumerable.Range(2, 23)) quickSymmetrySegments.Items.Add(new ComboBoxItem { Content = $"{count} بخش", Tag = count });
+        fabricTextureSelector.SelectedValuePath = nameof(ComboBoxItem.Tag);
+        foreach (var (texture, label) in new[]
+        {
+            (VectorFabricTexture.None, "بدون بافت"), (VectorFabricTexture.Linen, "کتان"), (VectorFabricTexture.Silk, "ابریشم"),
+            (VectorFabricTexture.Twill, "توییل"), (VectorFabricTexture.Crepe, "کرپ")
+        }) fabricTextureSelector.Items.Add(new ComboBoxItem { Content = label, Tag = texture });
+        stampSelector.SelectedValuePath = nameof(ComboBoxItem.Tag);
+        foreach (var (id, label) in new[] { ("boteh", "بته‌جقه"), ("shahabbasi", "گل شاه‌عباسی"), ("leaf", "برگ گیاهی"), ("eslimi", "اسلیمی") })
+            stampSelector.Items.Add(new ComboBoxItem { Content = label, Tag = id });
+        foreach (ComboBox combo in new[] { repeatModeSelector, quickSymmetryMode, quickSymmetrySegments, symmetryModeSelector, fabricTextureSelector, stampSelector })
+        {
+            combo.Background = Brush("ButtonBackground"); combo.Foreground = Brush("PrimaryText"); combo.BorderBrush = Brush("ButtonBorder"); combo.Padding = new Thickness(4, 2, 4, 2);
+        }
     }
 
     private Grid BuildShell()
@@ -150,19 +255,21 @@ public sealed class VectorEditorWindow : Window
         var shell = new Grid { Background = Brush("AppBackground") };
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(50) });
+        shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
         var titleBar = BuildTitleBar(); Grid.SetRow(titleBar, 0); shell.Children.Add(titleBar);
         var toolbar = BuildToolbar(); Grid.SetRow(toolbar, 1); shell.Children.Add(toolbar);
+        var quickControls = BuildQuickControls(); Grid.SetRow(quickControls, 2); shell.Children.Add(quickControls);
 
         var body = new Grid { FlowDirection = FlowDirection.LeftToRight };
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(316) });
         var toolRail = BuildToolRail(); Grid.SetColumn(toolRail, 0); body.Children.Add(toolRail);
         var workspace = BuildWorkspace(); Grid.SetColumn(workspace, 1); body.Children.Add(workspace);
         var inspector = BuildInspector(); Grid.SetColumn(inspector, 2); body.Children.Add(inspector);
-        Grid.SetRow(body, 2); shell.Children.Add(body);
+        Grid.SetRow(body, 3); shell.Children.Add(body);
 
         var footer = new Border { Background = Brush("HeaderBackground"), BorderBrush = Brush("Border"), BorderThickness = new Thickness(0, 1, 0, 0) };
         var footerGrid = new Grid { FlowDirection = FlowDirection.LeftToRight };
@@ -171,7 +278,7 @@ public sealed class VectorEditorWindow : Window
         footerGrid.Children.Add(statusText);
         var safety = new TextBlock { Text = "SVG · خروجی تصویر پیکسلی است؛ فایل ماشین نیاز به کنترل جداگانه دارد", VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("Muted"), FontSize = 10, Margin = new Thickness(12, 0, 12, 0) };
         Grid.SetColumn(safety, 1); footerGrid.Children.Add(safety); footer.Child = footerGrid;
-        Grid.SetRow(footer, 3); shell.Children.Add(footer);
+        Grid.SetRow(footer, 4); shell.Children.Add(footer);
         return shell;
     }
 
@@ -209,17 +316,22 @@ public sealed class VectorEditorWindow : Window
     {
         var border = new Border { Background = Brush("HeaderBackground"), BorderBrush = Brush("Border"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 4, 8, 4) };
         var rail = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center };
-        AddToolbarButton(rail, "جدید", "صفحه برداری تازه", NewDocument);
+        AddToolbarButton(rail, "جدید", "صفحهٔ برداری خالی", NewDocument);
+        AddToolbarButton(rail, "الگوی آماده", "بارگذاری الگوی نمونهٔ پارچه", LoadDefaultPattern);
+        AddToolbarButton(rail, "پاکسازی", "پاک‌کردن اشیای تمام لایه‌ها", ClearCanvas, danger: true);
         AddToolbarButton(rail, "بازکردن", "بازکردن SVG یا تصویر مرجع (Ctrl+O)", OpenDocument);
-        AddToolbarButton(rail, "ذخیره SVG", "ذخیره طرح قابل ویرایش (Ctrl+S)", SaveSvg);
-        AddToolbarButton(rail, "خروجی PNG", "خروجی تصویر PNG", ExportPng);
+        AddToolbarButton(rail, "ذخیره SVG", "ذخیره سند SVG قابل‌ویرایش (Ctrl+S)", SaveSvg);
+        AddToolbarSeparator(rail);
+        AddToolbarButton(rail, "موکاپ پارچه", "پیش‌نمایش زندهٔ تکرار، بافت و چین پارچه", OpenMockup);
+        AddToolbarButton(rail, "خروجی چاپ", "خروجی SVG یا PNG با محدوده و کیفیت دلخواه", OpenExportDialog, accent: true);
+        AddToolbarButton(rail, "PNG سریع", "ذخیرهٔ تک‌تایل PNG با تنظیمات فعلی", ExportPng);
         AddToolbarSeparator(rail);
         rail.Children.Add(undoButton); rail.Children.Add(redoButton);
         AddToolbarSeparator(rail);
         AddToolbarButton(rail, "−", "کوچک‌نمایی", () => SetZoom(zoom / 1.2));
         rail.Children.Add(zoomText);
         AddToolbarButton(rail, "+", "بزرگ‌نمایی", () => SetZoom(zoom * 1.2));
-        AddToolbarButton(rail, "برازش", "جای‌دادن صفحه در فضای کاری", FitPage);
+        AddToolbarButton(rail, "برازش", "جای‌دادن تکرار در فضای کاری", FitPage);
         AddToolbarSeparator(rail);
         rail.Children.Add(new TextBlock { Text = "دقت منحنی", ToolTip = "تلرانس هموارسازی به پیکسل؛ کمتر یعنی حفظ شکل دقیق‌تر و گره‌های بیشتر.", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 1, 0), FontSize = 11 });
         rail.Children.Add(curveFitToleranceSlider);
@@ -228,11 +340,37 @@ public sealed class VectorEditorWindow : Window
         rail.Children.Add(finishPathButton); rail.Children.Add(cancelPathButton);
         AddToolbarSeparator(rail);
         AddToolbarButton(rail, "انصراف", "بستن و کنارگذاشتن تغییرات", CancelDialog, danger: true);
-        AddToolbarButton(rail, "اعمال در پروژه", "اعمال SVG به گردش‌کار طراحی", ApplyToProject, accent: true);
+        AddToolbarButton(rail, "اعمال در پروژه", "اعمال تایل SVG و تصویر بافته‌شده به گردش‌کار طراحی", ApplyToProject, accent: true);
         var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = rail, FlowDirection = FlowDirection.RightToLeft, CanContentScroll = false };
         border.Child = scroll;
         return border;
     }
+
+    private UIElement BuildQuickControls()
+    {
+        var border = new Border { Background = Brush("Surface"), BorderBrush = Brush("Border"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(7, 3, 7, 3) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(new TextBlock { Text = "راپورت", Foreground = Brush("Muted"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 3, 0) });
+        foreach (var (mode, label) in new[]
+        {
+            (VectorRepeatMode.Off, "تک‌تایل"), (VectorRepeatMode.Grid, "ساده"), (VectorRepeatMode.HalfDrop, "نیم‌سقوط"),
+            (VectorRepeatMode.Brick, "آجری"), (VectorRepeatMode.Mirror, "آینه‌ای")
+        })
+        {
+            var button = SmallButton(label, "انتخاب راپورت " + label, () => SetRepeatMode(mode));
+            button.Padding = new Thickness(9, 3, 9, 3); button.MinHeight = 27; button.Margin = new Thickness(2, 0, 2, 0); button.Tag = mode;
+            repeatButtons.Add(button); row.Children.Add(button);
+        }
+        row.Children.Add(AddToolbarSeparatorElement());
+        row.Children.Add(symmetryQuickEnabled);
+        row.Children.Add(quickSymmetryMode);
+        row.Children.Add(quickSymmetrySegments);
+        var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = row, CanContentScroll = false };
+        border.Child = scroll;
+        return border;
+    }
+
+    private static Border AddToolbarSeparatorElement() => new() { Width = 1, Height = 25, Background = Brush("Border"), Margin = new Thickness(7, 2, 7, 2), VerticalAlignment = VerticalAlignment.Center };
 
     private static Button ToolbarButton(string text, string tooltip, Action action, bool danger = false)
     {
@@ -275,33 +413,46 @@ public sealed class VectorEditorWindow : Window
         surface.Document = document;
         surface.Zoom = zoom;
         surface.ReferenceImage = referenceImage;
-        surface.Cursor = Cursors.Cross;
         surface.Focusable = true;
         surface.MouseLeftButtonDown += Surface_MouseLeftButtonDown;
         surface.MouseMove += Surface_MouseMove;
+        surface.MouseLeave += (_, _) => { pointerInside = false; RefreshSurface(); RefreshRulers(); };
         surface.MouseLeftButtonUp += Surface_MouseLeftButtonUp;
         surface.MouseRightButtonDown += Surface_MouseRightButtonDown;
         surface.MouseWheel += Surface_MouseWheel;
-        surface.LostMouseCapture += (_, _) => { if (pendingBezierNode >= 0) pendingBezierNode = -1; };
-        var page = new Border { Name = "VectorPageFrame", Margin = new Thickness(42), Padding = new Thickness(1), Background = Brushes.White, BorderBrush = Brush("Border"), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = surface, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = .28 } };
+        surface.MouseDown += Surface_MouseDown;
+        surface.MouseUp += Surface_MouseUp;
+        surface.LostMouseCapture += (_, _) => { if (pendingBezierNode >= 0) pendingBezierNode = -1; panning = false; };
+        var page = new Border { Name = "VectorPageFrame", Margin = new Thickness(42), Padding = new Thickness(1), Background = Brush("GraphBackground"), BorderBrush = Brush("Border"), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = surface, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = .28 } };
         drawingScroll.Content = page;
         drawingScroll.PreviewMouseWheel += (_, e) => { if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { SetZoom(zoom * (e.Delta > 0 ? 1.1 : 1 / 1.1)); e.Handled = true; } };
         var workspace = new Grid { Background = Brush("GraphBackground"), ClipToBounds = true };
-        workspace.Children.Add(drawingScroll);
+        workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); workspace.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var corner = new Border { Width = 22, Height = 22, Background = Brush("GraphHeader"), BorderBrush = Brush("Border"), BorderThickness = new Thickness(0, 0, 1, 1), Child = new TextBlock { Text = "px", FontSize = 9, Foreground = Brush("Muted"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+        Grid.SetRow(corner, 0); Grid.SetColumn(corner, 0); workspace.Children.Add(corner);
+        Grid.SetRow(horizontalRuler, 0); Grid.SetColumn(horizontalRuler, 1); workspace.Children.Add(horizontalRuler);
+        Grid.SetRow(verticalRuler, 1); Grid.SetColumn(verticalRuler, 0); workspace.Children.Add(verticalRuler);
+        Grid.SetRow(drawingScroll, 1); Grid.SetColumn(drawingScroll, 1); workspace.Children.Add(drawingScroll);
+        UpdateSurfaceExtent();
         return workspace;
     }
 
     private UIElement BuildInspector()
     {
-        var stack = new StackPanel { Margin = new Thickness(8, 7, 8, 8), FlowDirection = FlowDirection.RightToLeft };
-        stack.Children.Add(BuildPageSection());
-        stack.Children.Add(BuildStyleSection());
-        stack.Children.Add(BuildShapeSection());
-        stack.Children.Add(BuildObjectSection());
-        stack.Children.Add(BuildLayerSection());
-        stack.Children.Add(new TextBlock { Text = "راهنما: B قلم بزیه · C منحنی سه‌مرحله‌ای · K تبدیل خط به بزیه · N گره · F1 انتخاب · Ctrl+Z بازگشت · Enter پایان مسیر · Esc لغو", Foreground = Brush("Muted"), FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(5, 8, 5, 10) });
-        return new Border { Background = Brush("AppBackground"), BorderBrush = Brush("Border"), BorderThickness = new Thickness(1, 0, 0, 0), Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = stack } };
+        var tabs = new TabControl { FlowDirection = FlowDirection.RightToLeft, Background = Brush("AppBackground"), BorderBrush = Brush("Border"), Padding = new Thickness(5) };
+        var rapport = InspectorStack(); rapport.Children.Add(BuildPageSection()); rapport.Children.Add(BuildRepeatSection()); rapport.Children.Add(BuildSymmetrySection()); rapport.Children.Add(BuildFabricSection());
+        var layers = InspectorStack(); layers.Children.Add(BuildObjectListSection()); layers.Children.Add(BuildObjectSection()); layers.Children.Add(BuildShapeSection()); layers.Children.Add(BuildLayerSection());
+        layers.Children.Add(new TextBlock { Text = "راهنما: S انتخاب · N گره · B بزیه · C منحنی · G تبدیل خط · P مداد · K هموارسازی · M مهر · D قطره‌چکان · H/Space جابه‌جایی · Z بزرگ‌نمایی · Ctrl+D تکثیر", Foreground = Brush("Muted"), FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(5, 8, 5, 10) });
+        var colors = InspectorStack(); colors.Children.Add(BuildStyleSection()); colors.Children.Add(BuildColorwaysSection()); colors.Children.Add(BuildSeparationsSection());
+        tabs.Items.Add(new TabItem { Header = "راپورت", Content = ScrollInspector(rapport) });
+        tabs.Items.Add(new TabItem { Header = "لایه‌ها", Content = ScrollInspector(layers) });
+        tabs.Items.Add(new TabItem { Header = "رنگ و چاپ", Content = ScrollInspector(colors) });
+        return new Border { Background = Brush("AppBackground"), BorderBrush = Brush("Border"), BorderThickness = new Thickness(1, 0, 0, 0), Child = tabs };
     }
+
+    private static StackPanel InspectorStack() => new() { Margin = new Thickness(7, 7, 7, 8), FlowDirection = FlowDirection.RightToLeft };
+    private static ScrollViewer ScrollInspector(UIElement content) => new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
 
     private Border Section(string title, UIElement content)
     {
@@ -324,6 +475,83 @@ public sealed class VectorEditorWindow : Window
         return Section("صفحه SVG", body);
     }
 
+    private UIElement BuildRepeatSection()
+    {
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock { Text = "نوع تکرار راپورت بدون درز", Foreground = Brush("Muted"), FontSize = 10, Margin = new Thickness(2, 1, 2, 1) });
+        body.Children.Add(repeatModeSelector);
+        body.Children.Add(showFrame);
+        body.Children.Add(showGrid);
+        body.Children.Add(new TextBlock { Text = "تایل مرکزی قابل ویرایش است؛ همسایه‌ها برای بررسی اتصال طرح نمایش داده می‌شوند.", Foreground = Brush("Muted"), FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 3, 2, 1) });
+        return Section("تکرار و تقسیم‌بندی", body);
+    }
+
+    private UIElement BuildSymmetrySection()
+    {
+        var body = new StackPanel();
+        body.Children.Add(symmetryEnabled);
+        var mode = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center };
+        mode.Children.Add(new TextBlock { Text = "حالت", Width = 46, VerticalAlignment = VerticalAlignment.Center }); mode.Children.Add(symmetryModeSelector); body.Children.Add(mode);
+        var count = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 0, 2) };
+        count.Children.Add(new TextBlock { Text = "بخش‌ها (۲ تا ۲۴)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }); StyleInput(symmetrySegmentsText); count.Children.Add(symmetrySegmentsText); body.Children.Add(count);
+        body.Children.Add(symmetryGuides);
+        body.Children.Add(SmallButton("تکرار قرینه روی انتخاب‌شده", "ساخت نسخه‌های آینه‌ای یا چرخشی از شکل‌های انتخاب‌شده", ApplySymmetryToSelected, accent: true));
+        return Section("تقارن و راهنما", body);
+    }
+
+    private UIElement BuildFabricSection()
+    {
+        var body = new StackPanel();
+        var ground = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center };
+        ground.Children.Add(new TextBlock { Text = "رنگ زمینهٔ پارچه", Width = 110, VerticalAlignment = VerticalAlignment.Center }); ground.Children.Add(backgroundSwatch); body.Children.Add(ground);
+        var texture = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center };
+        texture.Children.Add(new TextBlock { Text = "نوع بافت", Width = 72, VerticalAlignment = VerticalAlignment.Center }); texture.Children.Add(fabricTextureSelector); body.Children.Add(texture);
+        var opacity = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+        opacity.Children.Add(new TextBlock { Text = "شدت بافت", VerticalAlignment = VerticalAlignment.Center }); fabricOpacitySlider.Width = 140; opacity.Children.Add(fabricOpacitySlider); opacity.Children.Add(fabricOpacityValue); body.Children.Add(opacity);
+        body.Children.Add(new TextBlock { Text = "بافت پیش‌نمایش روی صفحه و خروجی PNG اعمال می‌شود؛ SVG ویرایشی تنظیمات را نگه می‌دارد.", Foreground = Brush("Muted"), FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 1) });
+        return Section("موکاپ و بافت", body);
+    }
+
+    private UIElement BuildObjectListSection()
+    {
+        objectList.Background = Brush("ListBackground"); objectList.Foreground = Brush("PrimaryText"); objectList.BorderBrush = Brush("Border");
+        var body = new StackPanel();
+        var header = new DockPanel();
+        objectCountText.Foreground = Brush("Muted"); objectCountText.FontSize = 10; DockPanel.SetDock(objectCountText, Dock.Right); header.Children.Add(objectCountText);
+        header.Children.Add(new TextBlock { Text = "انتخاب چندگانه با Shift یا Ctrl", FontSize = 10, Foreground = Brush("Muted"), VerticalAlignment = VerticalAlignment.Center });
+        body.Children.Add(header); body.Children.Add(objectList);
+        return Section("اشیا و ترتیب نقاشی", body);
+    }
+
+    private UIElement BuildColorwaysSection()
+    {
+        colorwayPanel.Margin = new Thickness(0, 2, 0, 2);
+        foreach (VectorColorway colorway in VectorStudioAlgorithms.Colorways)
+        {
+            var row = new DockPanel { LastChildFill = true, Margin = new Thickness(1, 2, 1, 2) };
+            var preview = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0) };
+            foreach (string color in new[] { colorway.Ground }.Concat(colorway.Palette))
+                preview.Children.Add(new Border { Width = 13, Height = 13, Margin = new Thickness(1), Background = BrushFromHex(color), BorderBrush = Brush("Border"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7) });
+            DockPanel.SetDock(preview, Dock.Right); row.Children.Add(preview);
+            var button = SmallButton(colorway.Name, "اعمال کالروی «" + colorway.Name + "»", () => ApplyColorway(colorway));
+            button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 1, 0, 1); row.Children.Add(button);
+            colorwayPanel.Children.Add(row);
+        }
+        return Section("کالروی‌های آماده", colorwayPanel);
+    }
+
+    private UIElement BuildSeparationsSection()
+    {
+        var body = new StackPanel();
+        var header = new DockPanel();
+        separationCountText.Foreground = Brush("Accent"); separationCountText.FontWeight = FontWeights.SemiBold; DockPanel.SetDock(separationCountText, Dock.Right); header.Children.Add(separationCountText);
+        header.Children.Add(new TextBlock { Text = "ایزوله‌سازی کانال چاپ", Foreground = Brush("Muted"), FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
+        body.Children.Add(header);
+        body.Children.Add(separationPanel);
+        body.Children.Add(SmallButton("نمایش همهٔ رنگ‌ها", "لغو ایزوله‌سازی کانال رنگ", ClearColorIsolation));
+        return Section("تفکیک رنگ چاپ سیلک", body);
+    }
+
     private UIElement BuildStyleSection()
     {
         var body = new StackPanel();
@@ -339,26 +567,53 @@ public sealed class VectorEditorWindow : Window
         widthRow.Children.Add(new TextBlock { Text = "ضخامت دورخط", Width = 100, VerticalAlignment = VerticalAlignment.Center }); StyleInput(strokeWidthText); widthRow.Children.Add(strokeWidthText); body.Children.Add(widthRow);
         var opacityRow = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, Margin = new Thickness(0, 4, 0, 4) };
         opacityRow.Children.Add(new TextBlock { Text = "شفافیت ٪", Width = 100, VerticalAlignment = VerticalAlignment.Center }); StyleInput(fillOpacityText); opacityRow.Children.Add(fillOpacityText); body.Children.Add(opacityRow);
-        var palette = new UniformGrid { Columns = 8, Rows = 2, Margin = new Thickness(0, 3, 0, 4) };
+        var palette = new UniformGrid { Columns = 8, Rows = 3, Margin = new Thickness(0, 3, 0, 4) };
+        var transparent = SmallButton("∅", "کلیک: بدون پرکردن · Shift+کلیک: بدون دورخط", () =>
+        {
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { strokeEnabled = false; ApplyStyle(); }
+            else { fillEnabled = false; ApplyStyle(); }
+        });
+        transparent.Width = 25; transparent.Height = 24; transparent.Padding = new Thickness(0); transparent.Margin = new Thickness(2); palette.Children.Add(transparent);
         foreach (string color in Swatches)
         {
             string selected = color;
-            var swatch = new Button { Width = 25, Height = 24, Padding = new Thickness(0), Margin = new Thickness(2), Background = BrushFromHex(color), BorderBrush = Brush("Border"), BorderThickness = new Thickness(1), ToolTip = color };
-            swatch.Click += (_, _) => { fillValue = selected; fillEnabled = true; fillSwatch.Value = selected; ApplyStyle(); };
+            var swatch = new Button { Width = 25, Height = 24, Padding = new Thickness(0), Margin = new Thickness(2), Background = BrushFromHex(color), BorderBrush = Brush("Border"), BorderThickness = new Thickness(1), ToolTip = color + " · Shift+کلیک برای دورخط" };
+            swatch.Click += (_, _) =>
+            {
+                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { strokeValue = selected; strokeEnabled = true; strokeSwatch.Value = selected; }
+                else { fillValue = selected; fillEnabled = true; fillSwatch.Value = selected; }
+                ApplyStyle();
+            };
             AutomationProperties.SetName(swatch, "رنگ " + color); palette.Children.Add(swatch);
         }
         body.Children.Add(palette);
-        body.Children.Add(SmallButton("اعمال رنگ و خط", "اعمال مشخصات ظاهری روی شیء انتخاب‌شده", ApplyStyle));
+        body.Children.Add(new TextBlock { Text = "Shift+کلیک روی رنگ، رنگ دورخط را تغییر می‌دهد.", Foreground = Brush("Muted"), FontSize = 9, Margin = new Thickness(2) });
+        body.Children.Add(SmallButton("اعمال رنگ و خط", "اعمال مشخصات ظاهری روی اشیای انتخاب‌شده", ApplyStyle));
         return Section("رنگ و دورخط", body);
     }
 
     private UIElement BuildShapeSection()
     {
         var body = new StackPanel();
-        body.Children.Add(new TextBlock { Text = "تعداد پره‌های ستاره", Foreground = Brush("Muted"), FontSize = 10, Margin = new Thickness(2, 2, 2, 1) });
-        var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
-        starPointsSlider.Width = 190; row.Children.Add(starPointsSlider); row.Children.Add(starPointsValue); body.Children.Add(row);
-        return Section("تنظیم شکل", body);
+        void AddSlider(string label, Slider slider, string? unit = null)
+        {
+            body.Children.Add(new TextBlock { Text = label, Foreground = Brush("Muted"), FontSize = 10, Margin = new Thickness(2, 3, 2, 0) });
+            var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
+            slider.Width = 215; row.Children.Add(slider);
+            if (ReferenceEquals(slider, starPointsSlider)) row.Children.Add(starPointsValue);
+            if (unit is not null) row.Children.Add(new TextBlock { Text = unit, Foreground = Brush("Muted"), FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 2, 0) });
+            body.Children.Add(row);
+        }
+        AddSlider("تعداد پره‌های ستاره / چندضلعی", starPointsSlider, "گره");
+        body.Children.Add(starPolygonCheck);
+        AddSlider("نسبت فرورفتگی ستاره", starInnerRatioSlider);
+        AddSlider("گردی گوشه‌های مستطیل", roundnessSlider, "px");
+        AddSlider("تعداد دور مارپیچ", spiralTurnsSlider, "دور");
+        var stampRow = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) };
+        stampRow.Children.Add(new TextBlock { Text = "مهر", Width = 42, VerticalAlignment = VerticalAlignment.Center }); stampRow.Children.Add(stampSelector); body.Children.Add(stampRow);
+        AddSlider("مقیاس مهر", stampScaleSlider, "×");
+        AddSlider("اندازهٔ قلم متن", textSizeSlider, "px");
+        return Section("پارامترهای ابزار ترسیم", body);
     }
 
     private UIElement BuildObjectSection()
@@ -373,8 +628,15 @@ public sealed class VectorEditorWindow : Window
         StyleInput(objectText); textObjectPanel.Children.Add(objectText);
         textObjectPanel.Children.Add(SmallButton("اعمال متن", "به‌روزرسانی متن انتخاب‌شده", ApplyObjectText));
         body.Children.Add(textObjectPanel);
-        body.Children.Add(SmallButton("حذف شیء انتخاب‌شده", "Delete", DeleteSelection, danger: true));
-        return Section("شیء انتخاب‌شده", body);
+        var actions = new UniformGrid { Columns = 2 };
+        actions.Children.Add(SmallButton("تکثیر", "تکثیر انتخاب‌شده (Ctrl+D)", DuplicateSelection));
+        actions.Children.Add(SmallButton("تبدیل به مسیر", "تبدیل متن به مسیر گره‌دار؛ شکل‌ها از ابتدا مسیر ویرایشی‌اند", ConvertSelectionToPath));
+        actions.Children.Add(SmallButton("هموارسازی منحنی", "کاهش لرزش و برازش منحنی بزیه برای مسیرهای انتخاب‌شده", SmoothSelectedPaths));
+        actions.Children.Add(SmallButton("↑ جلو", "بالا بردن ترتیب نقاشی شیء", () => MoveObjectOrder(1)));
+        actions.Children.Add(SmallButton("↓ عقب", "پایین بردن ترتیب نقاشی شیء", () => MoveObjectOrder(-1)));
+        body.Children.Add(actions);
+        body.Children.Add(SmallButton("حذف انتخاب‌شده", "حذف اشیای انتخاب‌شده (Delete)", DeleteSelection, danger: true));
+        return Section("ویژگی‌ها و مسیرها", body);
     }
 
     private UIElement BuildLayerSection()
@@ -405,9 +667,10 @@ public sealed class VectorEditorWindow : Window
         input.Background = Brush("ButtonBackground"); input.Foreground = Brush("PrimaryText"); input.BorderBrush = Brush("ButtonBorder");
     }
 
-    private static Button SmallButton(string label, string tooltip, Action action, bool danger = false)
+    private static Button SmallButton(string label, string tooltip, Action action, bool danger = false, bool accent = false)
     {
-        var button = new Button { Content = label, ToolTip = tooltip, Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(2), MinHeight = 29, Background = Brush(danger ? "DangerBackground" : "ButtonBackground"), BorderBrush = Brush("ButtonBorder"), Cursor = Cursors.Hand };
+        var button = new Button { Content = label, ToolTip = tooltip, Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(2), MinHeight = 29, Background = Brush(accent ? "ActionBackground" : danger ? "DangerBackground" : "ButtonBackground"), BorderBrush = Brush(accent ? "Accent" : "ButtonBorder"), Cursor = Cursors.Hand };
+        if (accent) { button.Foreground = Brush("AccentForeground"); button.FontWeight = FontWeights.SemiBold; }
         button.Click += (_, _) => action(); AutomationProperties.SetName(button, tooltip); return button;
     }
 
@@ -431,7 +694,7 @@ public sealed class VectorEditorWindow : Window
             toolButtons[i].BorderBrush = Brush(active ? "Accent" : "Border");
             if (toolButtons[i].Content is System.Windows.Shapes.Path icon) icon.Stroke = Brush(active ? "Accent" : "PrimaryText");
         }
-        surface.Cursor = tool switch { Tool.Select => Cursors.Arrow, Tool.Text => Cursors.IBeam, Tool.Zoom => Cursors.SizeAll, _ => Cursors.Cross };
+        surface.Cursor = tool switch { Tool.Select => Cursors.Arrow, Tool.Text => Cursors.IBeam, Tool.Pan => Cursors.Hand, Tool.Zoom => Cursors.Cross, _ => Cursors.Cross };
         RefreshSurface(); UpdateStatus(); surface.Focus();
     }
 
@@ -439,20 +702,163 @@ public sealed class VectorEditorWindow : Window
     {
         updatingUi = true;
         pageWidth.Text = document.Width.ToString(Invariant); pageHeight.Text = document.Height.ToString(Invariant);
+        UpdateStudioControls();
         updatingUi = false;
-        RefreshLayers(); RefreshProperties(); RefreshSurface(); UpdateStatus();
+        UpdateSurfaceExtent();
+        mockupSurface.Document = document; mockupSurface.InvalidateVisual();
+        RefreshLayers(); RefreshObjectList(); RefreshProperties(); RefreshColorSeparations(); RefreshSurface(); RefreshRulers(); UpdateStatus();
         undoButton.IsEnabled = undo.Count > 0; redoButton.IsEnabled = redo.Count > 0;
         finishPathButton.IsEnabled = bezierDraft is { Nodes.Count: >= 2 } || curveStage == 2;
         cancelPathButton.IsEnabled = bezierDraft is not null || curveStage > 0;
     }
 
+    private void UpdateStudioControls()
+    {
+        repeatModeSelector.SelectedValue = document.Studio.RepeatMode;
+        symmetryQuickEnabled.IsChecked = symmetryEnabled.IsChecked = document.Studio.SymmetryEnabled;
+        quickSymmetryMode.SelectedValue = symmetryModeSelector.SelectedValue = document.Studio.SymmetryMode;
+        quickSymmetrySegments.SelectedValue = document.Studio.SymmetrySegments;
+        symmetrySegmentsText.Text = document.Studio.SymmetrySegments.ToString(Invariant);
+        symmetryGuides.IsChecked = document.Studio.ShowSymmetryGuides;
+        showFrame.IsChecked = document.Studio.ShowFrame;
+        showGrid.IsChecked = document.Studio.ShowGrid;
+        fabricTextureSelector.SelectedValue = document.Studio.FabricTexture;
+        backgroundSwatch.Value = SafeSwatch(document.Studio.BackgroundColor);
+        fabricOpacitySlider.Value = Math.Round(document.Studio.FabricOpacity * 100);
+        fabricOpacityValue.Text = $"{Math.Round(document.Studio.FabricOpacity * 100):0}%";
+        starPointsValue.Text = ((int)Math.Round(starPointsSlider.Value)).ToString(Invariant);
+        stampSelector.SelectedValue = stampId;
+        foreach (Button button in repeatButtons)
+        {
+            bool active = button.Tag is VectorRepeatMode mode && mode == document.Studio.RepeatMode;
+            button.Background = Brush(active ? "GraphSelectedItem" : "ButtonBackground");
+            button.BorderBrush = Brush(active ? "Accent" : "ButtonBorder");
+            button.Foreground = Brush(active ? "Accent" : "PrimaryText");
+            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+    }
+
+    private bool HasRepeatedPreview => document.Studio.RepeatMode != VectorRepeatMode.Off;
+
+    private void RepeatMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingUi || repeatModeSelector.SelectedValue is not VectorRepeatMode mode) return;
+        SetRepeatMode(mode);
+    }
+
+    private void SetRepeatMode(VectorRepeatMode mode)
+    {
+        if (document.Studio.RepeatMode == mode) return;
+        Mutate(() => document.Studio.RepeatMode = mode);
+        FitPage();
+    }
+
+    private void SymmetryToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (updatingUi || sender is not CheckBox checkBox) return;
+        bool enabled = checkBox.IsChecked == true;
+        if (document.Studio.SymmetryEnabled == enabled) return;
+        Mutate(() => document.Studio.SymmetryEnabled = enabled);
+    }
+
+    private void SymmetryMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingUi) return;
+        object? value = ReferenceEquals(sender, quickSymmetryMode) ? quickSymmetryMode.SelectedValue : symmetryModeSelector.SelectedValue;
+        if (value is not VectorSymmetryMode mode || document.Studio.SymmetryMode == mode) return;
+        Mutate(() => document.Studio.SymmetryMode = mode);
+    }
+
+    private void SymmetrySegments_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingUi || quickSymmetrySegments.SelectedValue is not int segments || document.Studio.SymmetrySegments == segments) return;
+        symmetrySegmentsText.Text = segments.ToString(Invariant);
+        Mutate(() => document.Studio.SymmetrySegments = segments);
+    }
+
+    private void ApplySymmetrySegments()
+    {
+        if (updatingUi) return;
+        if (!NumberInput.TryInt(symmetrySegmentsText.Text, out int segments) || segments is < 2 or > 24)
+        {
+            StudioDialogs.Show(this, "تعداد بخش‌های تقارن باید عددی بین ۲ تا ۲۴ باشد.", "تقارن");
+            symmetrySegmentsText.Text = document.Studio.SymmetrySegments.ToString(Invariant); return;
+        }
+        if (document.Studio.SymmetrySegments != segments) Mutate(() => document.Studio.SymmetrySegments = segments);
+    }
+
+    private void SymmetryGuides_Changed(object sender, RoutedEventArgs e)
+    {
+        if (updatingUi || document.Studio.ShowSymmetryGuides == (symmetryGuides.IsChecked == true)) return;
+        Mutate(() => document.Studio.ShowSymmetryGuides = symmetryGuides.IsChecked == true);
+    }
+
+    private void FrameToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (updatingUi || document.Studio.ShowFrame == (showFrame.IsChecked == true)) return;
+        Mutate(() => document.Studio.ShowFrame = showFrame.IsChecked == true);
+    }
+
+    private void GridToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (updatingUi || document.Studio.ShowGrid == (showGrid.IsChecked == true)) return;
+        Mutate(() => document.Studio.ShowGrid = showGrid.IsChecked == true);
+    }
+
+    private void FabricTexture_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingUi || fabricTextureSelector.SelectedValue is not VectorFabricTexture texture || document.Studio.FabricTexture == texture) return;
+        Mutate(() => document.Studio.FabricTexture = texture);
+    }
+
+    private void FabricOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (updatingUi) return;
+        featureSliderOrigin ??= document.Clone();
+        document.Studio.FabricOpacity = Math.Clamp(fabricOpacitySlider.Value / 100, 0, 1);
+        fabricOpacityValue.Text = $"{fabricOpacitySlider.Value:0}%";
+        RefreshSurface(); mockupSurface.Document = document; mockupSurface.InvalidateVisual();
+    }
+
+    private void FinishFabricOpacityGesture()
+    {
+        if (featureSliderOrigin is not { } before) return;
+        featureSliderOrigin = null;
+        if (Math.Abs(before.Studio.FabricOpacity - document.Studio.FabricOpacity) > 1e-9) Record(before);
+        RefreshAll();
+    }
+
+    private void RefreshRulers()
+    {
+        horizontalRuler.Zoom = verticalRuler.Zoom = zoom;
+        horizontalRuler.ScrollOffset = drawingScroll.HorizontalOffset; verticalRuler.ScrollOffset = drawingScroll.VerticalOffset;
+        horizontalRuler.PageInset = verticalRuler.PageInset = 44;
+        horizontalRuler.TileOrigin = surface.TileOriginX; verticalRuler.TileOrigin = surface.TileOriginY;
+        horizontalRuler.DocumentLength = document.Width; verticalRuler.DocumentLength = document.Height;
+        horizontalRuler.PointerValue = verticalRuler.PointerValue = double.NaN;
+        if (pointerInside) { horizontalRuler.PointerValue = pointer.X; verticalRuler.PointerValue = pointer.Y; }
+        horizontalRuler.InvalidateVisual(); verticalRuler.InvalidateVisual();
+    }
+
+    private void UpdateSurfaceExtent()
+    {
+        bool repeated = HasRepeatedPreview;
+        surface.TileOriginX = repeated ? document.Width : 0; surface.TileOriginY = repeated ? document.Height : 0;
+        surface.Width = document.Width * (repeated ? 3 : 1) * zoom;
+        surface.Height = document.Height * (repeated ? 3 : 1) * zoom;
+    }
+
     private void RefreshSurface()
     {
         surface.Document = document; surface.Zoom = zoom; surface.SelectedObjectId = selectedObjectId;
+        surface.SelectedObjectIds = selectedObjectIds.ToArray(); surface.IsolatedColor = isolatedColor;
+        surface.TileOriginX = HasRepeatedPreview ? document.Width : 0; surface.TileOriginY = HasRepeatedPreview ? document.Height : 0;
+        surface.RepeatedPreview = HasRepeatedPreview;
         surface.ActivePath = CurvePreview() ?? BezierPreview(); surface.ShapePreview = previewObject;
         surface.Pointer = pointer; surface.PointerInside = pointerInside;
         surface.EditorTool = tool; surface.SelectedNodePath = selectedNodePath; surface.SelectedNodeIndex = selectedNodeIndex; surface.SelectedHandle = selectedHandle;
         surface.InvalidateVisual();
+        if (mockupWindow is { IsVisible: true }) { mockupSurface.Document = document; mockupSurface.InvalidateVisual(); }
     }
 
     private VectorDesignPath? BezierPreview()
@@ -492,6 +898,58 @@ public sealed class VectorEditorWindow : Window
         updatingUi = false;
     }
 
+    private void RefreshObjectList()
+    {
+        updatingUi = true;
+        objectList.Items.Clear();
+        int count = document.Layers.Sum(layer => layer.Objects.Count);
+        objectCountText.Text = $"{count} شیء";
+        for (int layerIndex = document.Layers.Count - 1; layerIndex >= 0; layerIndex--)
+        {
+            VectorDesignLayer layer = document.Layers[layerIndex];
+            for (int objectIndex = layer.Objects.Count - 1; objectIndex >= 0; objectIndex--)
+            {
+                VectorDesignObject item = layer.Objects[objectIndex];
+                Guid id = item.Id;
+                var listItem = new ListBoxItem { Tag = id, Padding = new Thickness(3, 2, 3, 2), ToolTip = $"{item.Name} · {layer.Name}", HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                var row = new Grid { FlowDirection = FlowDirection.RightToLeft };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                string color = item.Fill is "none" or "transparent" ? item.Stroke : item.Fill;
+                Brush dot = color is "none" or "transparent" ? Brush("Muted") : BrushFromHex(color);
+                var colorDot = new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = dot, BorderBrush = Brush("Border"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 4, 0) };
+                var text = new TextBlock { Text = item.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontSize = 10, Foreground = Brush("PrimaryText") };
+                var title = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft };
+                title.Children.Add(colorDot); title.Children.Add(text); Grid.SetColumn(title, 0); row.Children.Add(title);
+                var visibility = SmallButton(item.Visible ? "◉" : "○", item.Visible ? "پنهان‌کردن شیء" : "نمایش شیء", () => Mutate(() => item.Visible = !item.Visible));
+                visibility.Width = 28; visibility.Height = 25; visibility.MinHeight = 25; visibility.Padding = new Thickness(2); visibility.Margin = new Thickness(1);
+                visibility.Opacity = item.Visible ? 1 : .55; Grid.SetColumn(visibility, 1); row.Children.Add(visibility);
+                var delete = SmallButton("×", "حذف شیء", () => DeleteObject(id), danger: true);
+                delete.Width = 25; delete.Height = 25; delete.MinHeight = 25; delete.Padding = new Thickness(1); delete.Margin = new Thickness(1);
+                Grid.SetColumn(delete, 2); row.Children.Add(delete);
+                listItem.Content = row;
+                visibility.Click += (_, e) => e.Handled = true;
+                delete.Click += (_, e) => e.Handled = true;
+                objectList.Items.Add(listItem);
+                if (selectedObjectIds.Contains(id)) objectList.SelectedItems.Add(listItem);
+            }
+        }
+        updatingUi = false;
+    }
+
+    private void ObjectSelection_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingUi) return;
+        selectedObjectIds.Clear();
+        selectedObjectIds.AddRange(objectList.SelectedItems.OfType<ListBoxItem>().Select(item => item.Tag).OfType<Guid>());
+        selectedObjectId = selectedObjectIds.LastOrDefault();
+        if (selectedObjectId == Guid.Empty) selectedObjectId = null;
+        if (selectedObjectId is Guid id && FindObject(id, out int layer, out _) is not null) document.ActiveLayer = layer;
+        selectedNodePath = selectedNodeIndex = -1;
+        RefreshLayers(); RefreshProperties(); RefreshSurface(); UpdateStatus();
+    }
+
     private void RefreshProperties()
     {
         var selected = FindObject(selectedObjectId, out _, out _);
@@ -521,19 +979,146 @@ public sealed class VectorEditorWindow : Window
         }
     }
 
-    private static string SafeSwatch(string paint) => paint is "none" or "transparent" ? "#FFFFFF" : paint;
+    private void RefreshColorSeparations()
+    {
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (VectorDesignLayer layer in document.Layers)
+        {
+            if (!layer.Visible) continue;
+            foreach (VectorDesignObject item in layer.Objects)
+            {
+                if (!item.Visible || item.Opacity <= 0) continue;
+                if (item.Opacity * item.FillOpacity > 0) AddPaint(item.Fill);
+                if (item.Opacity * item.StrokeOpacity > 0) AddPaint(item.Stroke);
+            }
+        }
+
+        separationPanel.Children.Clear();
+        var channels = counts.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).ToArray();
+        separationCountText.Text = isolatedColor is null ? $"{channels.Length} رنگ" : $"ایزوله: {isolatedColor}";
+        if (channels.Length == 0)
+        {
+            separationPanel.Children.Add(new TextBlock { Text = "رنگ قابل چاپی در اشیای نمایان وجود ندارد.", Foreground = Brush("Muted"), FontSize = 10, Margin = new Thickness(2, 4, 2, 4) });
+            return;
+        }
+
+        foreach (var (color, count) in channels.Take(24))
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2) };
+            row.Children.Add(new Border { Width = 17, Height = 17, CornerRadius = new CornerRadius(9), Background = BrushFromHex(color), BorderBrush = Brush("Border"), BorderThickness = new Thickness(1), Margin = new Thickness(2, 0, 6, 0) });
+            row.Children.Add(new TextBlock { Text = $"{color}  ·  {count}", VerticalAlignment = VerticalAlignment.Center, FontSize = 10 });
+            var button = new Button
+            {
+                Content = row, Tag = color, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(1),
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = StringComparer.OrdinalIgnoreCase.Equals(isolatedColor, color) ? Brush("GraphSelectedItem") : Brush("ButtonBackground"),
+                BorderBrush = StringComparer.OrdinalIgnoreCase.Equals(isolatedColor, color) ? Brush("Accent") : Brush("ButtonBorder")
+            };
+            button.ToolTip = $"نمایش فقط کانال {color} ({count} ویژگی رنگی)";
+            button.Click += (_, _) =>
+            {
+                isolatedColor = StringComparer.OrdinalIgnoreCase.Equals(isolatedColor, color) ? null : color;
+                RefreshColorSeparations(); RefreshSurface(); UpdateStatus();
+            };
+            AutomationProperties.SetName(button, button.ToolTip.ToString());
+            separationPanel.Children.Add(button);
+        }
+        if (channels.Length > 24)
+            separationPanel.Children.Add(new TextBlock { Text = $"و {channels.Length - 24} رنگ دیگر…", Foreground = Brush("Muted"), FontSize = 9, Margin = new Thickness(4) });
+
+        void AddPaint(string paint)
+        {
+            if (paint is "none" or "transparent") return;
+            try
+            {
+                Color color = VectorDesignDocument.ParseColor(paint);
+                if (color.A == 0) return;
+                string token = color.A == 255
+                    ? $"#{color.R:X2}{color.G:X2}{color.B:X2}"
+                    : $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}";
+                counts[token] = counts.GetValueOrDefault(token) + 1;
+            }
+            catch (InvalidDataException) { }
+        }
+    }
+
+    private void ApplyColorway(VectorColorway colorway)
+    {
+        if (colorway.Palette.Count == 0) return;
+        if (document.Layers.Any(layer => layer.Locked && layer.Objects.Count > 0))
+        {
+            StudioDialogs.Show(this, "برای اعمال کالروی روی کل طرح، ابتدا لایه‌های قفل‌شده را باز کنید.", "کالروی آماده");
+            return;
+        }
+        string? previousIsolation = isolatedColor;
+        bool success = Mutate(() =>
+        {
+            var mapped = new Dictionary<Color, string>();
+            int nextColor = 0;
+            string Recolor(string paint)
+            {
+                if (paint is "none" or "transparent") return paint;
+                Color source = VectorDesignDocument.ParseColor(paint);
+                if (!mapped.TryGetValue(source, out string? target))
+                {
+                    target = colorway.Palette[nextColor++ % colorway.Palette.Count];
+                    if (source.A < 255)
+                    {
+                        Color paletteColor = VectorDesignDocument.ParseColor(target);
+                        target = $"#{paletteColor.R:X2}{paletteColor.G:X2}{paletteColor.B:X2}{source.A:X2}";
+                    }
+                    mapped[source] = target;
+                }
+                return target;
+            }
+            foreach (VectorDesignLayer layer in document.Layers)
+                foreach (VectorDesignObject item in layer.Objects)
+                {
+                    item.Fill = Recolor(item.Fill); item.Stroke = Recolor(item.Stroke);
+                }
+            document.Studio.BackgroundColor = colorway.Ground;
+            isolatedColor = null;
+        });
+        if (!success) { isolatedColor = previousIsolation; RefreshColorSeparations(); return; }
+        fillValue = colorway.Palette[0];
+        strokeValue = colorway.Palette.Count > 1 ? colorway.Palette[1] : colorway.Palette[0];
+        fillEnabled = strokeEnabled = true;
+        fillSwatch.Value = fillValue; strokeSwatch.Value = strokeValue;
+        RefreshProperties(); RefreshColorSeparations(); RefreshSurface();
+        statusText.Text = $"کالروی «{colorway.Name}» روی طرح اعمال شد.";
+    }
+
+    private void ClearColorIsolation()
+    {
+        if (isolatedColor is null) return;
+        isolatedColor = null; RefreshColorSeparations(); RefreshSurface(); UpdateStatus();
+    }
+
+    private static string SafeSwatch(string paint)
+    {
+        if (paint is "none" or "transparent") return "#FFFFFF";
+        try
+        {
+            Color color = VectorDesignDocument.ParseColor(paint);
+            return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        }
+        catch (InvalidDataException) { return "#FFFFFF"; }
+    }
 
     private void UpdateStatus()
     {
         string toolName = ToolSpecs.First(item => item.Tool == tool).Name;
         string suffix = tool == Tool.SmoothPath
             ? $" · روی خط آزاد کلیک کنید تا بزیهٔ کم‌گره و قابل ویرایش ساخته شود · تلرانس {curveFitToleranceSlider.Value:0.#} px"
-            : curveStage switch
-            {
-                1 => " · منحنی: نقطه آغاز ثبت شد؛ روی نقطه پایان کلیک کنید",
-                2 => $" · منحنی: حرکت نشانگر برای قوس · {(Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift) ? "قوس متقارن" : "Shift برای تقارن")} · برای تکمیل کلیک کنید",
-                _ => bezierDraft is null ? "" : $" · مسیر ناتمام: {bezierDraft.Nodes.Count} گره · Enter پایان / Esc لغو"
-            };
+            : tool == Tool.Dropper
+                ? $" · نمونهٔ فعال: {(IsShiftDown() ? strokeValue : fillValue)} · Shift برای نمونه‌برداری دورخط"
+                : curveStage switch
+                {
+                    1 => " · منحنی: نقطه آغاز ثبت شد؛ روی نقطه پایان کلیک کنید",
+                    2 => $" · منحنی: حرکت نشانگر برای قوس · {(Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift) ? "قوس متقارن" : "Shift برای تقارن")} · برای تکمیل کلیک کنید",
+                    _ => bezierDraft is null ? "" : $" · مسیر ناتمام: {bezierDraft.Nodes.Count} گره · Enter پایان / Esc لغو"
+                };
+        if (isolatedColor is not null) suffix += $" · جداسازی رنگ {isolatedColor}";
         statusText.Text = $"{document.Width} × {document.Height} px  ·  {zoom * 100:0}%  ·  {document.Layers.Sum(layer => layer.Objects.Count)} شیء  ·  لایه: {document.CurrentLayer.Name}  ·  {toolName}{suffix}";
         zoomText.Text = $"{zoom * 100:0}%";
         undoButton.IsEnabled = undo.Count > 0; redoButton.IsEnabled = redo.Count > 0;
@@ -541,11 +1126,63 @@ public sealed class VectorEditorWindow : Window
         cancelPathButton.IsEnabled = bezierDraft is not null || curveStage > 0;
     }
 
+    private void SampleColor(Point point)
+    {
+        bool targetStroke = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        string? sampled = null;
+        for (int layerIndex = document.Layers.Count - 1; layerIndex >= 0 && sampled is null; layerIndex--)
+        {
+            VectorDesignLayer layer = document.Layers[layerIndex];
+            if (!layer.Visible) continue;
+            for (int objectIndex = layer.Objects.Count - 1; objectIndex >= 0 && sampled is null; objectIndex--)
+            {
+                VectorDesignObject item = layer.Objects[objectIndex];
+                if (!item.Visible || item.Opacity <= 0) continue;
+                if (item.Text is { } text)
+                {
+                    if (!string.IsNullOrEmpty(text) && ObjectBounds(item).Contains(point) && !targetStroke) sampled = item.Fill;
+                    continue;
+                }
+                Geometry? geometry = VectorDesignDocument.GeometryFor(item.Paths);
+                if (geometry is null) continue;
+                if (!targetStroke && item.Fill is not ("none" or "transparent") && item.FillOpacity > 0 && geometry.FillContains(point))
+                    sampled = item.Fill;
+                else if (item.Stroke is not ("none" or "transparent") && item.StrokeOpacity > 0 && item.StrokeWidth > 0)
+                {
+                    var pen = new Pen(Brushes.Black, Math.Max(item.StrokeWidth, 8 / zoom));
+                    if (geometry.GetWidenedPathGeometry(pen).FillContains(point)) sampled = item.Stroke;
+                }
+            }
+        }
+        sampled ??= document.Studio.BackgroundColor;
+        if (sampled is "none" or "transparent") sampled = document.Studio.BackgroundColor;
+        if (targetStroke)
+        {
+            strokeValue = sampled; strokeEnabled = true; strokeSwatch.Value = SafeSwatch(sampled);
+        }
+        else
+        {
+            fillValue = sampled; fillEnabled = true; fillSwatch.Value = SafeSwatch(sampled);
+        }
+        statusText.Text = $"قطره‌چکان: {sampled} به‌عنوان {(targetStroke ? "دورخط" : "رنگ داخل")} انتخاب شد؛ Shift برای نمونه‌برداری دورخط.";
+    }
+
     private void Surface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         surface.Focus();
-        Point point = DocumentPoint(e.GetPosition(surface)); pointer = point; pointerInside = true;
-        if (tool is Tool.Bezier or Tool.Curve or Tool.Pencil or Tool.Rectangle or Tool.Ellipse or Tool.Star or Tool.Line or Tool.Text && document.CurrentLayer.Locked)
+        if (tool == Tool.Pan || Keyboard.IsKeyDown(Key.Space))
+        {
+            BeginPan(e.GetPosition(drawingScroll)); e.Handled = true; return;
+        }
+        Point surfacePoint = e.GetPosition(surface);
+        if (!IsInsideMasterTile(surfacePoint))
+        {
+            pointerInside = false;
+            statusText.Text = "برای ویرایش روی تایل مرکزی کلیک کنید؛ تایل‌های کناری فقط پیش‌نمایش تکرارند.";
+            RefreshSurface(); e.Handled = true; return;
+        }
+        Point point = DocumentPoint(surfacePoint); pointer = point; pointerInside = true;
+        if ((tool is Tool.Bezier or Tool.Curve or Tool.Pencil or Tool.Rectangle or Tool.Ellipse or Tool.Star or Tool.Spiral or Tool.Stamp or Tool.Line or Tool.Text) && document.CurrentLayer.Locked)
         {
             statusText.Text = "لایه فعال قفل است؛ پیش از ترسیم آن را باز کنید."; return;
         }
@@ -557,33 +1194,89 @@ public sealed class VectorEditorWindow : Window
             case Tool.Curve: CurveDown(point); break;
             case Tool.ConvertLineToBezier: ConvertLineToBezierAt(point); break;
             case Tool.SmoothPath: SmoothPathAt(point); break;
+            case Tool.Dropper: SampleColor(point); break;
             case Tool.Pencil:
                 gestureOrigin = document.Clone(); gestureChanged = false; freehandPoints = new List<Point> { point }; surface.CaptureMouse(); break;
-            case Tool.Rectangle: case Tool.Ellipse: case Tool.Star: case Tool.Line:
+            case Tool.Rectangle: case Tool.Ellipse: case Tool.Star: case Tool.Spiral: case Tool.Line:
                 gestureOrigin = document.Clone(); gestureChanged = false; gestureStart = point; pointer = point; surface.CaptureMouse(); break;
+            case Tool.Stamp: AddStamp(point); break;
             case Tool.Text: AddText(point); break;
-            case Tool.Zoom: SetZoom(zoom * 1.5); break;
+            case Tool.Zoom: SetZoom(zoom * (IsShiftDown() ? 1 / 1.5 : 1.5)); break;
         }
         RefreshSurface(); UpdateStatus(); e.Handled = true;
     }
 
+    private bool IsInsideMasterTile(Point surfacePoint)
+    {
+        double left = surface.TileOriginX * zoom, top = surface.TileOriginY * zoom;
+        return surfacePoint.X >= left && surfacePoint.X <= left + document.Width * zoom &&
+            surfacePoint.Y >= top && surfacePoint.Y <= top + document.Height * zoom;
+    }
+
+    private void BeginPan(Point viewportPoint)
+    {
+        panning = true; panStart = viewportPoint;
+        panStartHorizontalOffset = drawingScroll.HorizontalOffset; panStartVerticalOffset = drawingScroll.VerticalOffset;
+        surface.Cursor = Cursors.Hand; surface.CaptureMouse();
+    }
+
+    private void EndPan()
+    {
+        if (!panning) return;
+        panning = false; surface.ReleaseMouseCapture();
+        surface.Cursor = tool switch { Tool.Select => Cursors.Arrow, Tool.Text => Cursors.IBeam, Tool.Pan => Cursors.Hand, Tool.Zoom => Cursors.Cross, _ => Cursors.Cross };
+        RefreshRulers();
+    }
+
+    private void Surface_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            BeginPan(e.GetPosition(drawingScroll)); e.Handled = true;
+        }
+    }
+
+    private void Surface_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle && panning) { EndPan(); e.Handled = true; }
+    }
+
     private void SelectDown(Point point)
     {
-        if (selectedObjectId is Guid currentId && FindObject(currentId, out int currentLayer, out _) is { } selected && !document.Layers[currentLayer].Locked)
+        if (selectedObjectIds.Count <= 1 && selectedObjectId is Guid currentId && FindObject(currentId, out int currentLayer, out _) is { } selected && !document.Layers[currentLayer].Locked)
         {
             int handle = HitResizeHandle(selected, point);
             if (handle >= 0)
             {
                 gestureOrigin = document.Clone(); gestureObjectOrigin = selected.Clone(); gestureChanged = false; resizeBounds = ObjectBounds(selected); resizeHandle = handle;
-                resizeOpposite = OppositeHandle(resizeBounds, handle); gesturePoint = point; resizingObject = true; constrainAspect = Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift); surface.CaptureMouse(); return;
+                resizeOpposite = OppositeHandle(resizeBounds, handle); gesturePoint = point; resizingObject = true; constrainAspect = IsShiftDown(); surface.CaptureMouse(); return;
             }
         }
-        var hit = HitObject(point, out int layerIndex, out var objectIndex);
-        if (hit is null) { selectedObjectId = null; selectedNodeIndex = selectedNodePath = -1; RefreshProperties(); return; }
+        var hit = HitObject(point, out int layerIndex, out _);
+        bool additive = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) || Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (hit is null)
+        {
+            if (!additive) { selectedObjectId = null; selectedObjectIds.Clear(); selectedNodeIndex = selectedNodePath = -1; }
+            RefreshAll(); return;
+        }
+        if (additive && selectedObjectIds.Contains(hit.Id))
+        {
+            selectedObjectIds.Remove(hit.Id);
+            selectedObjectId = selectedObjectIds.LastOrDefault();
+            if (selectedObjectId == Guid.Empty) selectedObjectId = null;
+            selectedNodeIndex = selectedNodePath = -1; RefreshAll(); return;
+        }
+        bool alreadySelected = selectedObjectIds.Contains(hit.Id);
+        if (!additive && !alreadySelected) selectedObjectIds.Clear();
+        if (!selectedObjectIds.Contains(hit.Id)) selectedObjectIds.Add(hit.Id);
         selectedObjectId = hit.Id; document.ActiveLayer = layerIndex;
-        if (document.Layers[layerIndex].Locked) { RefreshLayers(); RefreshProperties(); return; }
+        if (selectedObjectIds.Any(id => FindObject(id, out int selectedLayer, out _) is not null && document.Layers[selectedLayer].Locked))
+        {
+            RefreshAll(); statusText.Text = "یکی از اشیای انتخاب‌شده در لایهٔ قفل‌شده است؛ برای جابه‌جایی گروه ابتدا لایه را باز کنید.";
+            return;
+        }
         gestureOrigin = document.Clone(); gestureObjectOrigin = hit.Clone(); gestureChanged = false; gesturePoint = point; movingObject = true; surface.CaptureMouse();
-        RefreshLayers(); RefreshProperties();
+        RefreshLayers(); RefreshObjectList(); RefreshProperties(); RefreshSurface();
     }
 
     private void NodeDown(Point point)
@@ -664,7 +1357,7 @@ public sealed class VectorEditorWindow : Window
             }
             document.Layers[bestLayer].Objects[bestObject] = item;
             document.ActiveLayer = bestLayer;
-            selectedObjectId = item.Id; selectedNodePath = bestPath; selectedNodeIndex = bestSegment; selectedHandle = -1;
+            selectedObjectId = item.Id; selectedObjectIds.Clear(); selectedObjectIds.Add(item.Id); selectedNodePath = bestPath; selectedNodeIndex = bestSegment; selectedHandle = -1;
             document.Validate(); Record(before); RefreshAll(); SelectTool(Tool.Nodes);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException or FormatException)
@@ -729,7 +1422,7 @@ public sealed class VectorEditorWindow : Window
             item.Paths[bestPath] = fitted;
             document.Layers[bestLayer].Objects[bestObject] = item;
             document.ActiveLayer = bestLayer;
-            selectedObjectId = item.Id; selectedNodePath = bestPath; selectedNodeIndex = -1; selectedHandle = -1;
+            selectedObjectId = item.Id; selectedObjectIds.Clear(); selectedObjectIds.Add(item.Id); selectedNodePath = bestPath; selectedNodeIndex = -1; selectedHandle = -1;
             document.Validate(); Record(before); RefreshAll(); SelectTool(Tool.Nodes);
             statusText.Text = $"خط آزاد با برازش بزیه هموار شد: {originalCount} ← {fitted.Nodes.Count} گره · تلرانس {curveFitToleranceSlider.Value:0.#} px · گره‌ها و دسته‌ها قابل ویرایش‌اند.";
         }
@@ -802,9 +1495,8 @@ public sealed class VectorEditorWindow : Window
         try
         {
             var item = NewPathObject(curveDraft, closed: false);
-            document.CurrentLayer.Objects.Add(item);
+            AddWithSymmetry(item);
             document.Validate();
-            selectedObjectId = item.Id;
             curveDraft = null; curveStage = 0;
             Record(before);
             surface.ReleaseMouseCapture(); RefreshAll(); surface.Focus();
@@ -835,7 +1527,15 @@ public sealed class VectorEditorWindow : Window
 
     private void Surface_MouseMove(object sender, MouseEventArgs e)
     {
-        Point point = DocumentPoint(e.GetPosition(surface)); pointer = point; pointerInside = true;
+        if (panning)
+        {
+            Point viewport = e.GetPosition(drawingScroll);
+            drawingScroll.ScrollToHorizontalOffset(panStartHorizontalOffset - (viewport.X - panStart.X));
+            drawingScroll.ScrollToVerticalOffset(panStartVerticalOffset - (viewport.Y - panStart.Y));
+            RefreshRulers(); e.Handled = true; return;
+        }
+        Point surfacePoint = e.GetPosition(surface);
+        Point point = DocumentPoint(surfacePoint); pointer = point; pointerInside = IsInsideMasterTile(surfacePoint);
         if (tool == Tool.Curve && curveStage == 2) UpdateCurveDraft(point, IsShiftDown());
         else if (pendingBezierNode >= 0 && e.LeftButton == MouseButtonState.Pressed && bezierDraft is not null)
         {
@@ -848,10 +1548,16 @@ public sealed class VectorEditorWindow : Window
                 if (pendingBezierNode < bezierDraft.Nodes.Count - 1) node.CurveToNext = true;
             }
         }
-        else if (movingObject && gestureObjectOrigin is not null)
+        else if (movingObject && gestureObjectOrigin is not null && gestureOrigin is not null)
         {
             gestureChanged |= Distance(point, gesturePoint) > .1 / zoom;
-            var moved = gestureObjectOrigin.Clone(); Translate(moved, point.X - gesturePoint.X, point.Y - gesturePoint.Y); ReplaceSelected(moved);
+            double dx = point.X - gesturePoint.X, dy = point.Y - gesturePoint.Y;
+            foreach (Guid id in selectedObjectIds.ToArray())
+            {
+                VectorDesignObject? source = gestureOrigin.Layers.SelectMany(layer => layer.Objects).FirstOrDefault(item => item.Id == id);
+                if (source is null) continue;
+                var moved = source.Clone(); Translate(moved, dx, dy); ReplaceObject(id, moved);
+            }
         }
         else if (resizingObject && gestureObjectOrigin is not null)
         {
@@ -865,31 +1571,42 @@ public sealed class VectorEditorWindow : Window
             var changed = MoveNodeFromOriginal(gestureObjectOrigin, movingPathIndex, movingNodeIndex, movingHandleKind, point);
             ReplaceSelected(changed);
         }
-        else if (gestureStart is Point start && tool is Tool.Rectangle or Tool.Ellipse or Tool.Star or Tool.Line)
+        else if (gestureStart is Point start && tool is Tool.Rectangle or Tool.Ellipse or Tool.Star or Tool.Spiral or Tool.Line)
         {
-            previewObject = MakeShape(tool, start, point, Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift));
+            previewObject = MakeShape(tool, start, point, IsShiftDown());
         }
         else if (tool == Tool.Pencil && freehandPoints is not null && e.LeftButton == MouseButtonState.Pressed)
         {
             if (freehandPoints.Count < 12000 && Distance(freehandPoints[^1], point) >= 1.5 / zoom) freehandPoints.Add(point);
         }
-        RefreshSurface(); UpdateStatus();
+        RefreshSurface(); RefreshRulers(); UpdateStatus();
     }
 
     private void Surface_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (panning) { EndPan(); e.Handled = true; return; }
         if (pendingBezierNode >= 0) pendingBezierNode = -1;
         if (movingObject || resizingObject || movingNode)
         {
             movingObject = resizingObject = movingNode = false;
             FinishGesture(); surface.ReleaseMouseCapture();
         }
-        else if (gestureStart is Point start && tool is Tool.Rectangle or Tool.Ellipse or Tool.Star or Tool.Line)
+        else if (gestureStart is Point start && tool is Tool.Rectangle or Tool.Ellipse or Tool.Star or Tool.Spiral or Tool.Line)
         {
             var point = DocumentPoint(e.GetPosition(surface));
-            var item = MakeShape(tool, start, point, Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift));
+            var item = MakeShape(tool, start, point, IsShiftDown());
             gestureStart = null; previewObject = null;
-            if (item is not null) { document.CurrentLayer.Objects.Add(item); selectedObjectId = item.Id; gestureChanged = true; FinishGesture(); }
+            if (item is not null)
+            {
+                VectorDesignDocument before = gestureOrigin ?? document.Clone();
+                Guid[] previousIds = selectedObjectIds.ToArray(); Guid? previousId = selectedObjectId;
+                try { AddWithSymmetry(item); document.Validate(); gestureChanged = true; FinishGesture(); }
+                catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException or FormatException or NotSupportedException)
+                {
+                    document = before; selectedObjectIds.Clear(); selectedObjectIds.AddRange(previousIds); selectedObjectId = previousId;
+                    gestureOrigin = null; gestureChanged = false; StudioDialogs.Show(this, ex.Message, "ابزار ترسیم", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
             else { gestureOrigin = null; gestureChanged = false; }
             surface.ReleaseMouseCapture(); RefreshAll();
         }
@@ -900,9 +1617,19 @@ public sealed class VectorEditorWindow : Window
             var points = freehandPoints; freehandPoints = null;
             if (points.Count >= 2)
             {
-                var path = FreehandPath(points); var item = NewPathObject(path, closed: false);
-                item.Fill = "none"; item.Stroke = strokeEnabled ? strokeValue : "none"; item.StrokeWidth = CurrentStrokeWidth();
-                document.CurrentLayer.Objects.Add(item); selectedObjectId = item.Id; gestureChanged = true; FinishGesture();
+                VectorDesignDocument before = gestureOrigin ?? document.Clone();
+                Guid[] previousIds = selectedObjectIds.ToArray(); Guid? previousId = selectedObjectId;
+                try
+                {
+                    var path = FreehandPath(points); var item = NewPathObject(path, closed: false);
+                    item.Fill = "none"; item.Stroke = strokeEnabled ? strokeValue : "none"; item.StrokeWidth = CurrentStrokeWidth();
+                    AddWithSymmetry(item); document.Validate(); gestureChanged = true; FinishGesture();
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException or FormatException or NotSupportedException)
+                {
+                    document = before; selectedObjectIds.Clear(); selectedObjectIds.AddRange(previousIds); selectedObjectId = previousId;
+                    gestureOrigin = null; gestureChanged = false; StudioDialogs.Show(this, ex.Message, "مداد آزاد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
             else { gestureOrigin = null; gestureChanged = false; }
             surface.ReleaseMouseCapture(); RefreshAll();
@@ -923,17 +1650,30 @@ public sealed class VectorEditorWindow : Window
     }
 
     private static double Distance(Point one, Point two) => (one - two).Length;
-    private Point DocumentPoint(Point point) => new(Math.Clamp(point.X / zoom, 0, document.Width), Math.Clamp(point.Y / zoom, 0, document.Height));
+    private Point DocumentPoint(Point point) => new(
+        Math.Clamp(point.X / zoom - surface.TileOriginX, 0, document.Width),
+        Math.Clamp(point.Y / zoom - surface.TileOriginY, 0, document.Height));
 
     private void FinishBezier(bool close)
     {
         if (bezierDraft is null || bezierDraft.Nodes.Count < 2) { CancelBezier(); return; }
-        bezierDraft.Closed = close;
-        var item = NewPathObject(bezierDraft, close);
-        if (!close) item.Fill = "none";
-        document.CurrentLayer.Objects.Add(item); selectedObjectId = item.Id;
-        gestureOrigin = bezierOrigin; gestureChanged = true; bezierOrigin = null; bezierDraft = null; pendingBezierNode = -1;
-        FinishGesture(); surface.ReleaseMouseCapture(); RefreshAll(); surface.Focus();
+        VectorDesignDocument before = bezierOrigin ?? document.Clone();
+        Guid[] previousIds = selectedObjectIds.ToArray(); Guid? previousId = selectedObjectId;
+        try
+        {
+            bezierDraft.Closed = close;
+            var item = NewPathObject(bezierDraft, close);
+            if (!close) item.Fill = "none";
+            AddWithSymmetry(item); document.Validate();
+            gestureOrigin = before; gestureChanged = true; bezierOrigin = null; bezierDraft = null; pendingBezierNode = -1;
+            FinishGesture(); surface.ReleaseMouseCapture(); RefreshAll(); surface.Focus();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException or FormatException or NotSupportedException)
+        {
+            document = before; selectedObjectIds.Clear(); selectedObjectIds.AddRange(previousIds); selectedObjectId = previousId;
+            gestureOrigin = null; gestureChanged = false; bezierOrigin = null; bezierDraft = null; pendingBezierNode = -1;
+            surface.ReleaseMouseCapture(); RefreshAll(); StudioDialogs.Show(this, ex.Message, "مسیر بزیه", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void CancelBezier()
@@ -955,6 +1695,21 @@ public sealed class VectorEditorWindow : Window
         };
     }
 
+    private void AddWithSymmetry(VectorDesignObject item)
+    {
+        if (!document.Studio.SymmetryEnabled)
+        {
+            document.CurrentLayer.Objects.Add(item);
+            selectedObjectId = item.Id; selectedObjectIds.Clear(); selectedObjectIds.Add(item.Id);
+            return;
+        }
+        if (item.Text is not null) VectorStudioAlgorithms.ConvertTextToPath(item);
+        IReadOnlyList<VectorDesignObject> copies = VectorStudioAlgorithms.CreateSymmetryCopies(
+            item, document.Width, document.Height, document.Studio.SymmetrySegments, document.Studio.SymmetryMode);
+        foreach (VectorDesignObject copy in copies) document.CurrentLayer.Objects.Add(copy);
+        selectedObjectId = copies[0].Id; selectedObjectIds.Clear(); selectedObjectIds.Add(copies[0].Id);
+    }
+
     private VectorDesignObject? MakeShape(Tool shape, Point start, Point end, bool constrain)
     {
         double dx = end.X - start.X, dy = end.Y - start.Y;
@@ -974,7 +1729,7 @@ public sealed class VectorEditorWindow : Window
         {
             item.Name = "مستطیل";
             double left = Math.Min(start.X, end.X), top = Math.Min(start.Y, end.Y), right = Math.Max(start.X, end.X), bottom = Math.Max(start.Y, end.Y);
-            item.Paths.Add(new VectorDesignPath { Closed = true, Nodes = new List<VectorDesignNode> { VectorDesignDocument.Node(left, top), VectorDesignDocument.Node(right, top), VectorDesignDocument.Node(right, bottom), VectorDesignDocument.Node(left, bottom) } });
+            item.Paths.Add(VectorDesignDocument.RoundedRectanglePath(left, top, right - left, bottom - top, roundnessSlider.Value));
         }
         else if (shape == Tool.Ellipse)
         {
@@ -982,20 +1737,30 @@ public sealed class VectorEditorWindow : Window
         }
         else if (shape == Tool.Star)
         {
-            item.Name = "ستاره"; item.Paths.Add(StarPath(start, end, (int)Math.Round(starPointsSlider.Value)));
+            bool polygon = starPolygonCheck.IsChecked == true;
+            item.Name = polygon ? "چندضلعی" : "ستاره";
+            item.Paths.Add(StarPath(start, end, (int)Math.Round(starPointsSlider.Value), starInnerRatioSlider.Value, polygon));
+        }
+        else if (shape == Tool.Spiral)
+        {
+            item = VectorStudioAlgorithms.CreateSpiral(start, end, spiralTurnsSlider.Value);
+            item.Stroke = strokeEnabled ? strokeValue : "none"; item.StrokeWidth = Math.Max(1, CurrentStrokeWidth()); item.Opacity = CurrentOpacity();
         }
         return item;
     }
 
-    private static VectorDesignPath StarPath(Point center, Point radiusPoint, int corners)
+    private static VectorDesignPath StarPath(Point center, Point radiusPoint, int points, double innerRatio, bool polygon)
     {
-        corners = Math.Clamp(corners, 3, 16);
-        double outer = Distance(center, radiusPoint), inner = outer * .46, rotation = -Math.PI / 2;
+        points = Math.Clamp(points, 3, 16);
+        innerRatio = Math.Clamp(innerRatio, .2, .8);
+        double outer = Distance(center, radiusPoint), inner = outer * innerRatio, rotation = -Math.PI / 2;
+        int count = polygon ? points : points * 2;
         var path = new VectorDesignPath { Closed = true };
-        for (int i = 0; i < corners * 2; i++)
+        for (int i = 0; i < count; i++)
         {
-            double r = (i & 1) == 0 ? outer : inner, angle = rotation + i * Math.PI / corners;
-            path.Nodes.Add(VectorDesignDocument.Node(center.X + Math.Cos(angle) * r, center.Y + Math.Sin(angle) * r));
+            double radius = polygon || (i & 1) == 0 ? outer : inner;
+            double angle = rotation + i * Math.PI * 2 / count;
+            path.Nodes.Add(VectorDesignDocument.Node(center.X + Math.Cos(angle) * radius, center.Y + Math.Sin(angle) * radius));
         }
         return path;
     }
@@ -1019,13 +1784,33 @@ public sealed class VectorEditorWindow : Window
         return path;
     }
 
+    private void AddStamp(Point point)
+    {
+        string id = stampId;
+        string name = (stampSelector.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "بته‌جقه";
+        double scale = stampScaleSlider.Value;
+        var path = VectorStudioAlgorithms.CreateStampPath(id, point, scale);
+        var item = new VectorDesignObject
+        {
+            Name = name, Paths = new List<VectorDesignPath> { path },
+            Fill = path.Closed && fillEnabled ? fillValue : "none",
+            Stroke = path.Closed ? (strokeEnabled ? strokeValue : "none") : (strokeEnabled ? strokeValue : "none"),
+            StrokeWidth = path.Closed ? CurrentStrokeWidth() : Math.Max(2, CurrentStrokeWidth()), Opacity = CurrentOpacity()
+        };
+        var before = document.Clone();
+        try { AddWithSymmetry(item); document.Validate(); Record(before); RefreshAll(); SelectTool(Tool.Select); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException)
+        { document = before; RefreshAll(); StudioDialogs.Show(this, ex.Message, "مهر موتیف"); }
+    }
+
     private void AddText(Point point)
     {
         if (document.CurrentLayer.Locked) return;
-        var item = new VectorDesignObject { Name = "متن", Text = "متن برداری", TextX = point.X, TextY = point.Y, FontSize = 40, Fill = fillEnabled ? fillValue : "#242424", Stroke = strokeEnabled ? strokeValue : "none", StrokeWidth = CurrentStrokeWidth(), Opacity = CurrentOpacity() };
+        var item = new VectorDesignObject { Name = "متن", Text = "تار و پود", TextX = point.X, TextY = point.Y, FontSize = textSizeSlider.Value, Fill = fillEnabled ? fillValue : "#242424", Stroke = "none", StrokeWidth = 0, Opacity = CurrentOpacity() };
         var before = document.Clone();
-        document.CurrentLayer.Objects.Add(item); selectedObjectId = item.Id;
-        Record(before); RefreshAll(); objectText.Focus(); objectText.SelectAll();
+        try { AddWithSymmetry(item); document.Validate(); Record(before); RefreshAll(); SelectTool(Tool.Select); objectText.Focus(); objectText.SelectAll(); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException)
+        { document = before; RefreshAll(); StudioDialogs.Show(this, ex.Message, "متن برداری"); }
     }
 
     private double CurrentStrokeWidth() => NumberInput.TryInt(strokeWidthText.Text, out int value) ? Math.Clamp(value, 1, 256) : 2;
@@ -1173,7 +1958,167 @@ public sealed class VectorEditorWindow : Window
 
     private void ReplaceSelected(VectorDesignObject item)
     {
-        if (FindObject(selectedObjectId, out int layer, out int index) is not null) document.Layers[layer].Objects[index] = item;
+        if (selectedObjectId is Guid id) ReplaceObject(id, item);
+    }
+
+    private void ReplaceObject(Guid id, VectorDesignObject item)
+    {
+        if (FindObject(id, out int layer, out int index) is not null) document.Layers[layer].Objects[index] = item;
+    }
+
+    private bool TryGetUnlockedSelection(string action, out List<(int LayerIndex, int ObjectIndex, VectorDesignObject Item)> items)
+    {
+        items = new List<(int LayerIndex, int ObjectIndex, VectorDesignObject Item)>();
+        Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid id ? new[] { id } : Array.Empty<Guid>();
+        if (ids.Length == 0) return false;
+        foreach (Guid id in ids)
+        {
+            if (FindObject(id, out int layerIndex, out int objectIndex) is not { } item) continue;
+            if (document.Layers[layerIndex].Locked)
+            {
+                StudioDialogs.Show(this, $"برای {action} ابتدا لایهٔ قفل‌شدهٔ یکی از اشیای انتخاب‌شده را باز کنید.", "اشیای انتخاب‌شده");
+                items.Clear(); return false;
+            }
+            items.Add((layerIndex, objectIndex, item));
+        }
+        return items.Count > 0;
+    }
+
+    private static string CopyName(string name)
+    {
+        const string suffix = " (نسخه)";
+        int available = 160 - suffix.Length;
+        return (name.Length > available ? name[..available] : name) + suffix;
+    }
+
+    private void DuplicateSelection()
+    {
+        if (!TryGetUnlockedSelection("تکثیر", out var items)) return;
+        Guid[] previousIds = selectedObjectIds.ToArray(); Guid? previousId = selectedObjectId;
+        var copies = new List<Guid>();
+        bool success = Mutate(() =>
+        {
+            foreach (var entry in items)
+            {
+                var copy = entry.Item.Clone(); copy.Id = Guid.NewGuid(); copy.Name = CopyName(entry.Item.Name);
+                Translate(copy, 12, 12);
+                document.Layers[entry.LayerIndex].Objects.Add(copy); copies.Add(copy.Id);
+            }
+            selectedObjectIds.Clear(); selectedObjectIds.AddRange(copies);
+            selectedObjectId = copies.LastOrDefault(); if (selectedObjectId == Guid.Empty) selectedObjectId = null;
+            document.ActiveLayer = items[^1].LayerIndex;
+        });
+        if (!success) { selectedObjectIds.Clear(); selectedObjectIds.AddRange(previousIds); selectedObjectId = previousId; RefreshAll(); }
+    }
+
+    private void ApplySymmetryToSelected()
+    {
+        if (!TryGetUnlockedSelection("تکرار قرینه", out var items)) return;
+        Guid[] previousIds = selectedObjectIds.ToArray(); Guid? previousId = selectedObjectId;
+        var resultingIds = new List<Guid>();
+        bool success = Mutate(() =>
+        {
+            foreach (var entry in items)
+            {
+                VectorDesignObject source = entry.Item.Clone();
+                if (source.Text is not null) VectorStudioAlgorithms.ConvertTextToPath(source);
+                IReadOnlyList<VectorDesignObject> copies = VectorStudioAlgorithms.CreateSymmetryCopies(
+                    source, document.Width, document.Height, document.Studio.SymmetrySegments, document.Studio.SymmetryMode);
+                resultingIds.Add(entry.Item.Id);
+                for (int index = 1; index < copies.Count; index++)
+                {
+                    document.Layers[entry.LayerIndex].Objects.Add(copies[index]);
+                    resultingIds.Add(copies[index].Id);
+                }
+            }
+            selectedObjectIds.Clear(); selectedObjectIds.AddRange(resultingIds);
+            selectedObjectId = resultingIds.LastOrDefault(); if (selectedObjectId == Guid.Empty) selectedObjectId = null;
+            document.ActiveLayer = items[^1].LayerIndex;
+        });
+        if (!success) { selectedObjectIds.Clear(); selectedObjectIds.AddRange(previousIds); selectedObjectId = previousId; RefreshAll(); }
+    }
+
+    private void ConvertSelectionToPath()
+    {
+        if (!TryGetUnlockedSelection("تبدیل متن به مسیر", out var items)) return;
+        var convertible = items.Where(entry => entry.Item.Text is not null).ToArray();
+        if (convertible.Length == 0)
+        {
+            StudioDialogs.Show(this, "متن قابل تبدیل در انتخاب فعلی وجود ندارد؛ شکل‌ها و قلم‌ها از ابتدا مسیر قابل ویرایش هستند.", "تبدیل به مسیر");
+            return;
+        }
+        bool success = Mutate(() =>
+        {
+            foreach (var entry in convertible)
+            {
+                VectorDesignObject item = document.Layers[entry.LayerIndex].Objects[entry.ObjectIndex];
+                if (item.Text is not null && !VectorStudioAlgorithms.ConvertTextToPath(item))
+                    throw new InvalidDataException("متن انتخاب‌شده مسیر قابل تبدیل نساخت.");
+            }
+        });
+        if (success) statusText.Text = $"{convertible.Length} متن به مسیرهای قابل ویرایش تبدیل شد.";
+    }
+
+    private void SmoothSelectedPaths()
+    {
+        if (!TryGetUnlockedSelection("هموارسازی مسیر", out var items)) return;
+        bool eligible = items.Any(entry => entry.Item.Text is null && entry.Item.Paths.Any(path => !path.Closed && path.Nodes.Count >= 3));
+        if (!eligible)
+        {
+            StudioDialogs.Show(this, "برای هموارسازی، یک مسیر باز با دست‌کم سه گره انتخاب کنید.", "هموارسازی منحنی");
+            return;
+        }
+        int smoothed = 0;
+        bool success = Mutate(() =>
+        {
+            foreach (var entry in items)
+            {
+                VectorDesignObject item = entry.Item.Clone();
+                for (int pathIndex = 0; pathIndex < item.Paths.Count; pathIndex++)
+                {
+                    VectorDesignPath source = item.Paths[pathIndex];
+                    if (source.Closed || source.Nodes.Count < 3) continue;
+                    item.Paths[pathIndex] = BezierCurveFitter.Fit(
+                        source.Nodes.Select(node => new Point(node.X, node.Y)).ToArray(), curveFitToleranceSlider.Value);
+                    smoothed++;
+                }
+                if (smoothed > 0) document.Layers[entry.LayerIndex].Objects[entry.ObjectIndex] = item;
+            }
+            selectedNodePath = selectedNodeIndex = -1; selectedHandle = -1;
+        });
+        if (success) statusText.Text = $"{smoothed} مسیر با برازش بزیه هموار شد؛ گره‌ها و دسته‌ها قابل ویرایش‌اند.";
+    }
+
+    private void MoveObjectOrder(int delta)
+    {
+        if (delta is not (-1 or 1) || !TryGetUnlockedSelection("تغییر ترتیب نقاشی", out var items)) return;
+        var selectedIds = items.Select(entry => entry.Item.Id).ToHashSet();
+        bool canMove = items.Any(entry =>
+        {
+            List<VectorDesignObject> objects = document.Layers[entry.LayerIndex].Objects;
+            int adjacent = entry.ObjectIndex + delta;
+            return (uint)adjacent < objects.Count && !selectedIds.Contains(objects[adjacent].Id);
+        });
+        if (!canMove) return;
+        Mutate(() =>
+        {
+            foreach (IGrouping<int, (int LayerIndex, int ObjectIndex, VectorDesignObject Item)> group in items.GroupBy(entry => entry.LayerIndex))
+            {
+                List<VectorDesignObject> objects = document.Layers[group.Key].Objects;
+                if (delta > 0)
+                {
+                    for (int index = objects.Count - 2; index >= 0; index--)
+                        if (selectedIds.Contains(objects[index].Id) && !selectedIds.Contains(objects[index + 1].Id))
+                            (objects[index], objects[index + 1]) = (objects[index + 1], objects[index]);
+                }
+                else
+                {
+                    for (int index = 1; index < objects.Count; index++)
+                        if (selectedIds.Contains(objects[index].Id) && !selectedIds.Contains(objects[index - 1].Id))
+                            (objects[index - 1], objects[index]) = (objects[index], objects[index - 1]);
+                }
+            }
+        });
     }
 
     private void FinishGesture()
@@ -1189,33 +2134,53 @@ public sealed class VectorEditorWindow : Window
         redo.Clear(); dirty = true;
     }
 
-    private void Mutate(Action action)
+    private bool Mutate(Action action)
     {
         var before = document.Clone();
-        try { action(); document.Validate(); Record(before); RefreshAll(); }
-        catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException or FormatException)
+        try { action(); document.Validate(); Record(before); RefreshAll(); return true; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or OverflowException or FormatException or NotSupportedException)
         {
-            document = before; RefreshAll(); StudioDialogs.Show(this, ex.Message, "استودیو طراحی برداری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            document = before; RefreshAll(); StudioDialogs.Show(this, ex.Message, "استودیو طراحی برداری", MessageBoxButton.OK, MessageBoxImage.Warning); return false;
         }
     }
 
     private void Undo()
     {
         if (undo.Count == 0) return;
-        redo.Add(document.Clone()); document = undo[^1]; undo.RemoveAt(undo.Count - 1); dirty = true; selectedObjectId = null; RefreshAll();
+        redo.Add(document.Clone()); document = undo[^1]; undo.RemoveAt(undo.Count - 1); dirty = true; selectedObjectId = null; selectedObjectIds.Clear(); isolatedColor = null; RefreshAll();
     }
 
     private void Redo()
     {
         if (redo.Count == 0) return;
-        undo.Add(document.Clone()); document = redo[^1]; redo.RemoveAt(redo.Count - 1); dirty = true; selectedObjectId = null; RefreshAll();
+        undo.Add(document.Clone()); document = redo[^1]; redo.RemoveAt(redo.Count - 1); dirty = true; selectedObjectId = null; selectedObjectIds.Clear(); isolatedColor = null; RefreshAll();
     }
 
     private void DeleteSelection()
     {
-        if (selectedObjectId is not Guid id || FindObject(id, out int layer, out _) is null) return;
-        if (document.Layers[layer].Locked) { StudioDialogs.Show(this, "لایه شیء انتخاب‌شده قفل است."); return; }
-        Mutate(() => { document.Layers[layer].Objects.RemoveAll(item => item.Id == id); selectedObjectId = null; });
+        Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid id ? new[] { id } : Array.Empty<Guid>();
+        if (ids.Length == 0) return;
+        foreach (Guid id in ids)
+            if (FindObject(id, out int layer, out _) is not null && document.Layers[layer].Locked)
+            { StudioDialogs.Show(this, "یکی از لایه‌های انتخاب‌شده قفل است؛ ابتدا آن را باز کنید."); return; }
+        Mutate(() =>
+        {
+            foreach (VectorDesignLayer layer in document.Layers) layer.Objects.RemoveAll(item => ids.Contains(item.Id));
+            selectedObjectId = null; selectedObjectIds.Clear();
+        });
+    }
+
+    private void DeleteObject(Guid id)
+    {
+        if (FindObject(id, out int layerIndex, out _) is null) return;
+        if (document.Layers[layerIndex].Locked) { StudioDialogs.Show(this, "لایهٔ این شیء قفل است."); return; }
+        Mutate(() =>
+        {
+            document.Layers[layerIndex].Objects.RemoveAll(item => item.Id == id);
+            selectedObjectIds.Remove(id);
+            if (selectedObjectId == id) selectedObjectId = selectedObjectIds.LastOrDefault();
+            if (selectedObjectId == Guid.Empty) selectedObjectId = null;
+        });
     }
 
     private void ApplyStyle()
@@ -1225,12 +2190,20 @@ public sealed class VectorEditorWindow : Window
             StudioDialogs.Show(this, "ضخامت دورخط باید بین صفر تا ۲۵۶ و شفافیت بین صفر تا ۱۰۰ باشد.", "رنگ و دورخط"); return;
         }
         fillValue = fillSwatch.Value; strokeValue = strokeSwatch.Value;
-        if (selectedObjectId is not Guid id || FindObject(id, out int layerIndex, out _) is not { } item)
+        Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid id ? new[] { id } : Array.Empty<Guid>();
+        if (ids.Length == 0) { UpdateStatus(); return; }
+        foreach (Guid id in ids)
+            if (FindObject(id, out int layerIndex, out _) is not null && document.Layers[layerIndex].Locked)
+            { StudioDialogs.Show(this, "یکی از لایه‌های انتخاب‌شده قفل است.", "رنگ و دورخط"); return; }
+        Mutate(() =>
         {
-            UpdateStatus(); return;
-        }
-        if (document.Layers[layerIndex].Locked) { StudioDialogs.Show(this, "لایه شیء انتخاب‌شده قفل است."); return; }
-        Mutate(() => { item.Fill = fillEnabled ? fillValue : "none"; item.Stroke = strokeEnabled ? strokeValue : "none"; item.StrokeWidth = width; item.Opacity = opacity / 100.0; });
+            foreach (Guid id in ids)
+                if (FindObject(id, out _, out _) is { } item)
+                {
+                    item.Fill = fillEnabled ? fillValue : "none"; item.Stroke = strokeEnabled ? strokeValue : "none";
+                    item.StrokeWidth = width; item.Opacity = opacity / 100.0;
+                }
+        });
     }
 
     private void ApplyObjectText()
@@ -1252,13 +2225,13 @@ public sealed class VectorEditorWindow : Window
     private void AddLayer()
     {
         if (document.Layers.Count >= 64) { StudioDialogs.Show(this, "حداکثر ۶۴ لایه مجاز است."); return; }
-        Mutate(() => { document.Layers.Add(new VectorDesignLayer { Name = $"لایه {document.Layers.Count + 1}" }); document.ActiveLayer = document.Layers.Count - 1; selectedObjectId = null; });
+        Mutate(() => { document.Layers.Add(new VectorDesignLayer { Name = $"لایه {document.Layers.Count + 1}" }); document.ActiveLayer = document.Layers.Count - 1; selectedObjectId = null; selectedObjectIds.Clear(); });
     }
 
     private void DeleteLayer()
     {
         if (document.Layers.Count <= 1) { StudioDialogs.Show(this, "آخرین لایه قابل حذف نیست."); return; }
-        Mutate(() => { document.Layers.RemoveAt(document.ActiveLayer); document.ActiveLayer = Math.Min(document.ActiveLayer, document.Layers.Count - 1); selectedObjectId = null; });
+        Mutate(() => { document.Layers.RemoveAt(document.ActiveLayer); document.ActiveLayer = Math.Min(document.ActiveLayer, document.Layers.Count - 1); selectedObjectId = null; selectedObjectIds.Clear(); });
     }
 
     private void RenameLayer()
@@ -1276,7 +2249,14 @@ public sealed class VectorEditorWindow : Window
 
     private void ToggleLayerVisibility()
     {
-        Mutate(() => { document.CurrentLayer.Visible = !document.CurrentLayer.Visible; if (!document.CurrentLayer.Visible && selectedObjectId is Guid id && document.CurrentLayer.Objects.Any(item => item.Id == id)) selectedObjectId = null; });
+        Mutate(() =>
+        {
+            document.CurrentLayer.Visible = !document.CurrentLayer.Visible;
+            if (!document.CurrentLayer.Visible)
+                foreach (Guid id in selectedObjectIds.Where(id => document.CurrentLayer.Objects.Any(item => item.Id == id)).ToArray()) selectedObjectIds.Remove(id);
+            if (selectedObjectId is Guid selected && !selectedObjectIds.Contains(selected)) selectedObjectId = selectedObjectIds.LastOrDefault();
+            if (selectedObjectId == Guid.Empty) selectedObjectId = null;
+        });
     }
 
     private void ToggleLayerLock() => Mutate(() => document.CurrentLayer.Locked = !document.CurrentLayer.Locked);
@@ -1285,7 +2265,7 @@ public sealed class VectorEditorWindow : Window
     {
         if (updatingUi || layerList.SelectedIndex < 0) return;
         document.ActiveLayer = Math.Clamp(document.Layers.Count - 1 - layerList.SelectedIndex, 0, document.Layers.Count - 1);
-        selectedObjectId = null; RefreshProperties(); RefreshSurface(); UpdateStatus();
+        selectedObjectId = null; selectedObjectIds.Clear(); RefreshProperties(); RefreshObjectList(); RefreshSurface(); UpdateStatus();
     }
 
     private bool ConfirmReplaceDocument()
@@ -1301,8 +2281,34 @@ public sealed class VectorEditorWindow : Window
     private void NewDocument()
     {
         if (!ConfirmReplaceDocument()) return;
-        document = new VectorDesignDocument(); currentFile = null; dirty = false; undo.Clear(); redo.Clear(); selectedObjectId = null; bezierDraft = null; curveDraft = null; curveStage = 0;
+        document = new VectorDesignDocument(); currentFile = null; dirty = false; undo.Clear(); redo.Clear(); selectedObjectId = null; selectedObjectIds.Clear(); isolatedColor = null; bezierDraft = null; bezierOrigin = null; curveDraft = null; curveStage = 0;
         referenceImage = null; surface.ReferenceImage = null; SetZoom(1); RefreshAll(); FitPage();
+    }
+
+    private void LoadDefaultPattern()
+    {
+        if (!ConfirmReplaceDocument()) return;
+        ReplaceDocument(VectorStudioAlgorithms.CreateDefaultPattern(), null, null);
+        dirty = true; RefreshAll();
+        statusText.Text = "الگوی نمونهٔ پارچه بارگذاری شد؛ پیش از بستن یا جایگزینی آن را ذخیره کنید.";
+    }
+
+    private void ClearCanvas()
+    {
+        if (document.Layers.Any(layer => layer.Locked && layer.Objects.Count > 0))
+        {
+            StudioDialogs.Show(this, "برای پاک‌سازی همهٔ لایه‌ها، ابتدا لایه‌های قفل‌شده را باز کنید.", "پاک‌سازی بوم", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var answer = StudioDialogs.Show(this, "همهٔ اشیای برداری در تمام لایه‌ها حذف شوند؟", "پاک‌سازی بوم", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+        Mutate(() =>
+        {
+            foreach (VectorDesignLayer layer in document.Layers) layer.Objects.Clear();
+            selectedObjectId = null; selectedObjectIds.Clear(); isolatedColor = null;
+            bezierDraft = null; bezierOrigin = null; curveDraft = null; curveStage = 0; previewObject = null;
+        });
+        SelectTool(Tool.Select);
     }
 
     private void OpenDocument()
@@ -1341,7 +2347,7 @@ public sealed class VectorEditorWindow : Window
 
     private void ReplaceDocument(VectorDesignDocument next, BitmapSource? reference, string? filename)
     {
-        document = next; currentFile = filename; selectedObjectId = null; undo.Clear(); redo.Clear(); dirty = false; bezierDraft = null; curveDraft = null; curveStage = 0;
+        document = next; currentFile = filename; selectedObjectId = null; selectedObjectIds.Clear(); isolatedColor = null; undo.Clear(); redo.Clear(); dirty = false; bezierDraft = null; bezierOrigin = null; curveDraft = null; curveStage = 0;
         surface.ReferenceImage = reference; SetZoom(1); RefreshAll(); FitPage();
     }
 
@@ -1367,9 +2373,110 @@ public sealed class VectorEditorWindow : Window
     private static void WriteAtomic(string path, byte[] bytes)
     {
         string destination = Path.GetFullPath(path);
-        string temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".svg-" + Guid.NewGuid().ToString("N") + ".tmp");
+        string temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".jacquard-" + Guid.NewGuid().ToString("N") + ".tmp");
         try { File.WriteAllBytes(temporary, bytes); File.Move(temporary, destination, true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private void OpenMockup()
+    {
+        if (mockupWindow is { IsVisible: true }) { mockupWindow.Activate(); return; }
+        mockupSurface = new VectorMockupSurface { Document = document, ScalePercent = 40 };
+        var window = new Window
+        {
+            Owner = this, Title = "Jacquard Studio · موکاپ پارچه", Width = 980, Height = 700,
+            MinWidth = 620, MinHeight = 440, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = Brush("AppBackground"), Foreground = Brush("PrimaryText"), FlowDirection = FlowDirection.LeftToRight
+        };
+        window.SetResourceReference(BackgroundProperty, "AppBackground");
+        window.SetResourceReference(ForegroundProperty, "PrimaryText");
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8) };
+        toolbar.Children.Add(new TextBlock { Text = "مقیاس تکرار", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 6, 0) });
+        var scale = new Slider { Minimum = 12, Maximum = 120, Value = 40, TickFrequency = 4, Width = 210, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
+        var scaleLabel = new TextBlock { Text = "40٪", MinWidth = 46, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
+        scale.ValueChanged += (_, _) => { mockupSurface.ScalePercent = (int)Math.Round(scale.Value); scaleLabel.Text = $"{mockupSurface.ScalePercent}٪"; mockupSurface.InvalidateVisual(); };
+        toolbar.Children.Add(scale); toolbar.Children.Add(scaleLabel);
+        var host = new DockPanel(); DockPanel.SetDock(toolbar, Dock.Top); host.Children.Add(toolbar); host.Children.Add(mockupSurface);
+        window.Content = host;
+        mockupWindow = window;
+        window.Closed += (_, _) => { if (ReferenceEquals(mockupWindow, window)) mockupWindow = null; };
+        window.Show();
+    }
+
+    private void OpenExportDialog()
+    {
+        var dialog = new Window
+        {
+            Owner = this, Title = "خروجی SVG و PNG", Width = 470, SizeToContent = SizeToContent.Height,
+            MinWidth = 430, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize, FlowDirection = FlowDirection.RightToLeft,
+            Background = Brush("AppBackground"), Foreground = Brush("PrimaryText"), ShowInTaskbar = false
+        };
+        dialog.SetResourceReference(BackgroundProperty, "AppBackground");
+        dialog.SetResourceReference(ForegroundProperty, "PrimaryText");
+        var body = new StackPanel { Margin = new Thickness(18) };
+        body.Children.Add(new TextBlock { Text = "محدوده و قالب خروجی", FontWeight = FontWeights.Bold, FontSize = 16, Margin = new Thickness(2, 0, 2, 8) });
+        var format = new ComboBox { Margin = new Thickness(2, 4, 2, 8), SelectedValuePath = nameof(ComboBoxItem.Tag), MinHeight = 30 };
+        format.Items.Add(new ComboBoxItem { Content = "SVG برداری قابل ویرایش", Tag = "svg" });
+        format.Items.Add(new ComboBoxItem { Content = "PNG رستری", Tag = "png" }); format.SelectedIndex = 0;
+        var area = new ComboBox { Margin = new Thickness(2, 4, 2, 8), SelectedValuePath = nameof(ComboBoxItem.Tag), MinHeight = 30 };
+        area.Items.Add(new ComboBoxItem { Content = "یک تایل", Tag = false });
+        area.Items.Add(new ComboBoxItem { Content = "راپورت تکراری ۳ × ۳", Tag = true }); area.SelectedValue = HasRepeatedPreview;
+        var quality = new ComboBox { Margin = new Thickness(2, 4, 2, 8), SelectedValuePath = nameof(ComboBoxItem.Tag), MinHeight = 30 };
+        foreach (int multiplier in new[] { 1, 2, 4 }) quality.Items.Add(new ComboBoxItem { Content = $"کیفیت {multiplier}×", Tag = multiplier });
+        quality.SelectedIndex = 0;
+        quality.IsEnabled = false;
+        format.SelectionChanged += (_, _) => quality.IsEnabled = Equals(format.SelectedValue, "png");
+        var fabric = new CheckBox { Content = "اعمال بافت پارچه در خروجی", IsChecked = true, Margin = new Thickness(2, 5, 2, 5) };
+        var formatRow = new StackPanel();
+        formatRow.Children.Add(new TextBlock { Text = "قالب", Foreground = Brush("Muted"), FontSize = 10 }); formatRow.Children.Add(format);
+        formatRow.Children.Add(new TextBlock { Text = "محدوده", Foreground = Brush("Muted"), FontSize = 10 }); formatRow.Children.Add(area);
+        formatRow.Children.Add(new TextBlock { Text = "کیفیت PNG", Foreground = Brush("Muted"), FontSize = 10 }); formatRow.Children.Add(quality);
+        formatRow.Children.Add(fabric);
+        formatRow.Children.Add(new TextBlock { Text = "خروجی SVG/PNG برای طراحی و چاپ است؛ فایل کنترلر ماشین باید جداگانه بازبینی شود.", TextWrapping = TextWrapping.Wrap, Foreground = Brush("Muted"), FontSize = 10, Margin = new Thickness(2, 5, 2, 10) });
+        body.Children.Add(formatRow);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left };
+        var save = SmallButton("ذخیره خروجی…", "ساخت و ذخیره خروجی انتخاب‌شده", SaveExport, accent: true);
+        var cancel = SmallButton("بستن", "بستن پنجره خروجی", () => dialog.Close());
+        actions.Children.Add(save); actions.Children.Add(cancel); body.Children.Add(actions);
+        dialog.Content = body;
+        dialog.ShowDialog();
+
+        void SaveExport()
+        {
+            bool repeated = area.SelectedValue is bool value && value;
+            bool includeFabric = fabric.IsChecked == true;
+            bool exportSvg = Equals(format.SelectedValue, "svg");
+            var picker = new SaveFileDialog
+            {
+                Title = exportSvg ? "ذخیره SVG چاپ" : "ذخیره PNG چاپ",
+                Filter = exportSvg ? "Scalable Vector Graphics (*.svg)|*.svg" : "PNG image (*.png)|*.png",
+                DefaultExt = exportSvg ? ".svg" : ".png", AddExtension = true, OverwritePrompt = true,
+                FileName = exportSvg ? "vector-print.svg" : "vector-print.png"
+            };
+            if (picker.ShowDialog(dialog) != true) return;
+            try
+            {
+                if (exportSvg)
+                {
+                    string markup = VectorStudioSvgExport.Build(document, repeated, includeFabric);
+                    WriteAtomic(picker.FileName, new UTF8Encoding(false).GetBytes(markup));
+                }
+                else
+                {
+                    int multiplier = quality.SelectedValue is int selectedMultiplier ? selectedMultiplier : 1;
+                    BitmapSource bitmap = VectorStudioRenderer.Render(document, repeated, multiplier, includeFabric);
+                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var buffer = new MemoryStream(); encoder.Save(buffer); WriteAtomic(picker.FileName, buffer.ToArray());
+                }
+                statusText.Text = $"خروجی {(exportSvg ? "SVG" : "PNG")} ذخیره شد: {Path.GetFileName(picker.FileName)}";
+                dialog.Close();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException or OverflowException or System.Xml.XmlException)
+            {
+                StudioDialogs.Show(dialog, "ساخت خروجی ممکن نشد:\n" + ex.Message, "خروجی برداری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
     }
 
     private void ExportPng()
@@ -1423,6 +2530,7 @@ public sealed class VectorEditorWindow : Window
         if (control && e.Key == Key.Y) { Redo(); e.Handled = true; return; }
         if (control && e.Key == Key.S) { SaveSvg(); e.Handled = true; return; }
         if (control && e.Key == Key.O) { OpenDocument(); e.Handled = true; return; }
+        if (control && e.Key == Key.D) { DuplicateSelection(); e.Handled = true; return; }
         if (e.Key == Key.Escape) { if (curveStage > 0) CancelCurve(); else if (bezierDraft is not null) CancelBezier(); else CancelDialog(); e.Handled = true; return; }
         if (e.Key == Key.Enter && curveStage == 2) { FinishCurve(); e.Handled = true; return; }
         if (e.Key == Key.Enter && bezierDraft is { Nodes.Count: >= 2 }) { FinishBezier(false); e.Handled = true; return; }
@@ -1430,8 +2538,11 @@ public sealed class VectorEditorWindow : Window
         if (e.OriginalSource is TextBox) return;
         Tool? selected = e.Key switch
         {
-            Key.F1 => Tool.Select, Key.N => Tool.Nodes, Key.B => Tool.Bezier, Key.C => Tool.Curve, Key.K => Tool.ConvertLineToBezier, Key.P => Tool.Pencil, Key.S => Tool.SmoothPath,
-            Key.R => Tool.Rectangle, Key.E => Tool.Ellipse, Key.L => Tool.Line, Key.T => Tool.Text, Key.Z => Tool.Zoom,
+            Key.F1 or Key.S => Tool.Select, Key.N => Tool.Nodes, Key.B => Tool.Bezier, Key.C => Tool.Curve,
+            Key.K => Tool.SmoothPath, Key.G => Tool.ConvertLineToBezier, Key.P => Tool.Pencil,
+            Key.R => Tool.Rectangle, Key.E => Tool.Ellipse, Key.Y => Tool.Star, Key.I => Tool.Spiral,
+            Key.M => Tool.Stamp, Key.L => Tool.Line, Key.T => Tool.Text, Key.D => Tool.Dropper,
+            Key.H => Tool.Pan, Key.Z => Tool.Zoom,
             _ => null
         };
         if (selected is Tool next) { SelectTool(next); e.Handled = true; }
@@ -1443,8 +2554,8 @@ public sealed class VectorEditorWindow : Window
     private void SetZoom(double value)
     {
         zoom = Math.Clamp(value, .05, 8);
-        surface.Width = document.Width * zoom; surface.Height = document.Height * zoom;
-        RefreshSurface(); zoomText.Text = $"{zoom * 100:0}%";
+        UpdateSurfaceExtent();
+        RefreshSurface(); RefreshRulers(); zoomText.Text = $"{zoom * 100:0}%";
     }
 
     private void FitPage()
@@ -1452,8 +2563,18 @@ public sealed class VectorEditorWindow : Window
         if (drawingScroll.ViewportWidth < 20 || drawingScroll.ViewportHeight < 20) return;
         double availableWidth = drawingScroll.ViewportWidth - 88, availableHeight = drawingScroll.ViewportHeight - 88;
         if (availableWidth < 1 || availableHeight < 1) return;
-        SetZoom(Math.Clamp(Math.Min(availableWidth / document.Width, availableHeight / document.Height), .05, 8));
+        double previewScale = HasRepeatedPreview ? 3 : 1;
+        SetZoom(Math.Clamp(Math.Min(availableWidth / (document.Width * previewScale), availableHeight / (document.Height * previewScale)), .05, 8));
         drawingScroll.ScrollToHorizontalOffset(0); drawingScroll.ScrollToVerticalOffset(0);
+        if (HasRepeatedPreview)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                drawingScroll.ScrollToHorizontalOffset(document.Width * zoom);
+                drawingScroll.ScrollToVerticalOffset(document.Height * zoom);
+                RefreshRulers();
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
     }
 
     private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -1482,22 +2603,22 @@ internal sealed class DrawingSurface : FrameworkElement
     public int SelectedNodePath { get; set; } = -1;
     public int SelectedNodeIndex { get; set; } = -1;
     public int SelectedHandle { get; set; } = -1;
+    public IReadOnlyCollection<Guid> SelectedObjectIds { get; set; } = Array.Empty<Guid>();
+    public string? IsolatedColor { get; set; }
+    public double TileOriginX { get; set; }
+    public double TileOriginY { get; set; }
+    public bool RepeatedPreview { get; set; }
 
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        Brush canvas = Application.Current?.TryFindResource("GraphBackground") as Brush ?? Brushes.White;
+        dc.DrawRectangle(canvas, null, new Rect(0, 0, ActualWidth, ActualHeight));
         dc.PushTransform(new ScaleTransform(Zoom, Zoom));
-        dc.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromRgb(170, 177, 184)), 1 / Zoom), new Rect(0, 0, Document.Width, Document.Height));
-        if (ReferenceImage is not null)
-        {
-            dc.PushOpacity(.28); dc.DrawImage(ReferenceImage, new Rect(0, 0, Document.Width, Document.Height)); dc.Pop();
-        }
-        foreach (var layer in Document.Layers)
-        {
-            if (!layer.Visible) continue;
-            foreach (var item in layer.Objects) if (item.Visible) VectorDesignDocument.DrawObject(dc, item);
-        }
+        VectorStudioRenderer.DrawPreview(dc, Document, TileOriginX, TileOriginY, RepeatedPreview, Zoom, IsolatedColor, ReferenceImage);
+        VectorStudioRenderer.DrawSymmetryGuides(dc, Document, TileOriginX, TileOriginY, Zoom);
+        dc.Pop();
+        dc.PushTransform(new MatrixTransform(new Matrix(Zoom, 0, 0, Zoom, TileOriginX * Zoom, TileOriginY * Zoom)));
         if (ShapePreview is not null) VectorDesignDocument.DrawObject(dc, ShapePreview);
         if (ActivePath is not null)
         {
@@ -1510,21 +2631,24 @@ internal sealed class DrawingSurface : FrameworkElement
                 foreach (var node in ActivePath.Nodes) dc.DrawEllipse(accent, null, new Point(node.X, node.Y), 3.5 / Zoom, 3.5 / Zoom);
             }
         }
-        if (SelectedObjectId is Guid id)
+
+        var selectedIds = SelectedObjectIds.ToHashSet();
+        VectorDesignObject[] selected = Document.Layers.Where(layer => layer.Visible).SelectMany(layer => layer.Objects)
+            .Where(item => item.Visible && selectedIds.Contains(item.Id)).ToArray();
+        if (selected.Length == 0 && SelectedObjectId is Guid fallbackId)
+            selected = Document.Layers.Where(layer => layer.Visible).SelectMany(layer => layer.Objects)
+                .Where(item => item.Visible && item.Id == fallbackId).ToArray();
+        foreach (VectorDesignObject item in selected)
         {
-            var item = Document.Layers.SelectMany(layer => layer.Objects).FirstOrDefault(obj => obj.Id == id);
-            if (item is not null)
-            {
-                Rect bounds = Bounds(item);
-                if (!bounds.IsEmpty)
-                {
-                    var selectionPen = new Pen(ColorBrush("Accent"), 1.2 / Zoom) { DashStyle = DashStyles.Dash };
-                    dc.DrawRectangle(null, selectionPen, bounds);
-                    if (EditorTool?.ToString() == "Select")
-                        foreach (Point handle in Handles(bounds)) dc.DrawRectangle(ColorBrush("Accent"), new Pen(Brushes.White, 1 / Zoom), new Rect(handle.X - 4 / Zoom, handle.Y - 4 / Zoom, 8 / Zoom, 8 / Zoom));
-                }
-                if (EditorTool?.ToString() == "Nodes" && item.Text is null) DrawNodes(dc, item);
-            }
+            Rect bounds = Bounds(item);
+            if (bounds.IsEmpty) continue;
+            var selectionPen = new Pen(ColorBrush("Accent"), 1.2 / Zoom) { DashStyle = DashStyles.Dash };
+            dc.DrawRectangle(null, selectionPen, bounds);
+            if (item.Id == SelectedObjectId && EditorTool?.ToString() == "Select")
+                foreach (Point handle in Handles(bounds))
+                    dc.DrawRectangle(ColorBrush("Accent"), new Pen(Brushes.White, 1 / Zoom),
+                        new Rect(handle.X - 4 / Zoom, handle.Y - 4 / Zoom, 8 / Zoom, 8 / Zoom));
+            if (item.Id == SelectedObjectId && EditorTool?.ToString() == "Nodes" && item.Text is null) DrawNodes(dc, item);
         }
         dc.Pop();
     }

@@ -30,6 +30,7 @@ public sealed class ModuleNode
     public string? AiPromptHash { get; set; }
     public string? AiAdvice { get; set; }
     public string? AiAdviceInputHash { get; set; }
+    public string? AiAdvicePromptHash { get; set; }
     public DesignDocumentData? DesignEditDocument { get; set; }
     public bool DesignStandalone { get; set; }
     public int DesignWidth { get; set; } = 256;
@@ -169,7 +170,7 @@ public sealed class ModuleGraph
         if (Nodes.Any(n => n.Kind == ModuleKind.CreateWeave && (n.Weaves.Count > 1 || n.Weaves.Any(p => p is null || p.Width > WeaveEditor.MaxSide || p.Height > WeaveEditor.MaxSide)))) throw new InvalidDataException("A weave designer node holds at most one weave.");
         foreach (var n in Nodes) {
             if(n.DesignFields is null || n.DesignFields.Count>50 || n.DesignFields.Any(f=>f is null || string.IsNullOrWhiteSpace(f.Title) || f.Title.Length>100 || f.Text is null || f.Text.Length>2000) || n.Manufacturer is null || n.Manufacturer.Length>100 || n.AiPrompt is null || n.AiPrompt.Length>4000 || n.SourcePage<0 || n.SourcePage>=ImageLoader.MaxFrames) throw new InvalidDataException("Invalid module metadata.");
-            if(n.AiAdvice is { } advice && (n.Kind!=ModuleKind.AiAdvisor || string.IsNullOrWhiteSpace(advice) || advice.Length>12000 || n.AiAdviceInputHash is not {Length:64}) || n.AiAdviceInputHash is not null && (n.Kind!=ModuleKind.AiAdvisor || n.AiAdvice is null || n.AiAdviceInputHash.Length!=64)) throw new InvalidDataException("Invalid AI advice metadata.");
+            if(n.AiAdvice is { } advice && (n.Kind!=ModuleKind.AiAdvisor || string.IsNullOrWhiteSpace(advice) || advice.Length>12000 || n.AiAdviceInputHash is not {Length:64} && n.AiAdvicePromptHash is not {Length:64}) || n.AiAdviceInputHash is not null && (n.Kind!=ModuleKind.AiAdvisor || n.AiAdvice is null || n.AiAdviceInputHash.Length!=64) || n.AiAdvicePromptHash is not null && (n.Kind!=ModuleKind.AiAdvisor || n.AiAdvice is null || n.AiAdvicePromptHash.Length!=64)) throw new InvalidDataException("Invalid AI advice metadata.");
             if(n.VectorSvgBase64 is { } svgPayload)
             {
                 if(n.Kind is not (ModuleKind.VectorLoad or ModuleKind.VectorDesign) || n.VectorPdfBase64 is not null || svgPayload.Length>ImageLoader.MaxFileBytes*2) throw new InvalidDataException("Invalid embedded SVG source.");
@@ -271,9 +272,17 @@ public static class ModuleExecutor
                 case ModuleKind.DesignIdentity:
                     result=new(ModuleData.Metadata,DesignFields:node.DesignFields); break;
                 case ModuleKind.AiAdvisor:
-                    var adviceImage=Input("image").Image ?? throw new InvalidOperationException("ورودی تصویر برای مشاور آماده نیست.");
-                    if(string.IsNullOrWhiteSpace(node.AiAdvice) || node.AiAdviceInputHash!=ImageFingerprint(adviceImage)) throw new InvalidOperationException("ابتدا پیشنهاد متنی را برای تصویر فعلی تولید کنید.");
-                    result=new(ModuleData.Metadata,DesignFields:new[]{new DesignField("پیشنهاد مشاور هوشمند",node.AiAdvice)},QualityNotes:new[]{"این پیشنهاد متنی و کمکی است؛ خروجی ماشین، محاسبهٔ فنی یا تأیید صنعتی نیست."}); break;
+                    var adviceEdge=graph.Edges.SingleOrDefault(e=>e.To==id && e.Port=="image");
+                    var adviceImage=adviceEdge is null ? null : Input("image").Image ?? throw new InvalidOperationException("تصویر ورودی برای مشاور آماده نیست.");
+                    string? expectedAdviceImageHash=adviceImage is null ? null : ImageFingerprint(adviceImage);
+                    bool currentPrompt= node.AiAdvicePromptHash==AiDesignAdvisor.PromptFingerprint(node.AiPrompt);
+                    bool legacyImageAdvice=node.AiAdvicePromptHash is null && string.IsNullOrWhiteSpace(node.AiPrompt) && adviceImage is not null && node.AiAdviceInputHash==expectedAdviceImageHash;
+                    if(string.IsNullOrWhiteSpace(node.AiAdvice) || node.AiAdviceInputHash!=expectedAdviceImageHash || !currentPrompt && !legacyImageAdvice)
+                        throw new InvalidOperationException("پیشنهاد FCC برای پرامپت یا تصویر فعلی معتبر نیست؛ دوباره درخواست بفرستید.");
+                    var adviceFields=string.IsNullOrWhiteSpace(node.AiPrompt)
+                        ? new[]{new DesignField("پیشنهاد مشاور هوشمند",node.AiAdvice)}
+                        : new[]{new DesignField("پرسش مشاور",node.AiPrompt),new DesignField("پیشنهاد مشاور هوشمند",node.AiAdvice)};
+                    result=new(ModuleData.Metadata,DesignFields:adviceFields,QualityNotes:new[]{"این پیشنهاد متنی و کمکی است؛ خروجی ماشین، محاسبهٔ فنی یا تأیید صنعتی نیست."}); break;
                 case ModuleKind.AiEdit:
                     var aiInput=Input("image").Image!;
                     if(string.IsNullOrEmpty(node.AiResultPng) || node.AiInputHash!=ImageFingerprint(aiInput) || node.AiPromptHash!=ModuleGraph.LegacyAiPromptHash(node.AiPrompt)) throw new InvalidOperationException("نتیجهٔ تصویری ذخیره‌شده در گره قدیمی معتبر نیست.");

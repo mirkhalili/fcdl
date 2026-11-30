@@ -25,6 +25,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private readonly List<FrameworkElement> inspectorResultItems = new();
     private const double NodeDiameter=124;
     private const double NodeVisualWidth=258;
+    private const double NodeGlyphColumnWidth=96;
     private const double NodeIconScale=.8;
     private const double NodeIconSize=76*NodeIconScale;
     private const double WireInsertOffset=24;
@@ -33,10 +34,17 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private const string SoftwareOwnerDisplay="میرخلیلی";
     private Rect? wireBounds;
     private enum WireSide { Left, Top, Right, Bottom }
-    private readonly record struct WireAttachment(WireSide SourceSide,WireSide TargetSide,bool Horizontal,Point Start,Point End);
+    private readonly record struct WireAttachment(WireSide SourceSide,WireSide TargetSide,Point Start,Point End);
     private readonly record struct RoutedWire(PathGeometry Geometry,Point End,Vector EndTangent,Point InsertCenter);
-    private static double PortCenter(int index,int count) => NodeDiameter/2 + (index-(count-1)/2.0)*32;
-    private static double PortOffset(int index,int count) => (index-(count-1)/2.0)*32;
+    private static Rect NodeShapeBounds(ModuleNode node)=>new(node.X+(NodeGlyphColumnWidth-NodeIconSize)/2,node.Y+(NodeDiameter-NodeIconSize)/2,NodeIconSize,NodeIconSize);
+    private static Rect NodeDescriptionBounds(ModuleNode node)=>new(node.X+NodeGlyphColumnWidth,node.Y,NodeVisualWidth-NodeGlyphColumnWidth,NodeDiameter);
+    private static Rect NodeBounds(ModuleNode node)=>new(node.X,node.Y,NodeVisualWidth,NodeDiameter);
+    private static double PortOffset(int index,int count)
+    {
+        if(count<=1)return 0;
+        double flatHalfWidth=NodeIconSize/2-15*NodeIconScale;
+        return (index-(count-1)/2.0)*(2*flatHalfWidth/(count-1));
+    }
     private IReadOnlyDictionary<Guid,ModuleValue> results = new Dictionary<Guid,ModuleValue>();
     private Guid? selected, connecting, dragging;
     private ModuleEdge? selectedWire;
@@ -291,15 +299,15 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         }
 
         form.Children.Add(new TextBlock {Text="مشاور طراحی ژاکارد · FCC محلی",FontSize=16,FontWeight=FontWeights.Bold,Margin=new Thickness(4,5,4,3)});
-        form.Children.Add(Note("این برنامه فقط به FCC در حال اجرا روی همین رایانه وصل می‌شود؛ FCC باید جداگانه نصب و اجرا شود. نشانی loopback محلی مجاز است و سرویس راه‌دور پذیرفته نمی‌شود."));
-        var advisorEndpointField=TextField(advisorEndpoint,true);AddField("نشانی پایهٔ FCC محلی (معمولاً /v1)",advisorEndpointField);
+        form.Children.Add(Note("این برنامه فقط به FCC در حال اجرا روی همین رایانه وصل می‌شود؛ FCC باید جداگانه نصب و اجرا شود. نشانی پایهٔ پیش‌فرض http://127.0.0.1:8082/v1 است و اتصال به سرویس راه‌دور پذیرفته نمی‌شود."));
+        var advisorEndpointField=TextField(advisorEndpoint,true);AddField("نشانی پایهٔ FCC محلی (مثلاً http://127.0.0.1:8082/v1)",advisorEndpointField);
         var advisorModelField=new ComboBox {IsEditable=true,Text=advisorModel,FlowDirection=FlowDirection.LeftToRight,Padding=new Thickness(7),Margin=new Thickness(3,3,3,8),MinHeight=36};
         AddField("شناسهٔ مدل",advisorModelField);
         var advisorKeyField=new PasswordBox {Padding=new Thickness(8,6,8,6),Margin=new Thickness(3,3,3,8),MinHeight=36,MaxLength=4096};
         AddField("کلید این اجرا (خالی = متغیر FCC_API_KEY یا FCC محلی بدون کلید)",advisorKeyField);
         var discoverRow=new DockPanel {FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(3,0,3,6)};
-        var discover=new Button {Content="خواندن فهرست مدل‌های FCC",Padding=new Thickness(12,6,12,6),MinHeight=34};
-        var discoveryStatus=new TextBlock {Text="فهرست مدل‌ها فقط پس از درخواست شما خوانده می‌شود.",Foreground=ResourceBrush("Muted"),VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,8,0)};
+        var discover=new Button {Content="آزمایش FCC و دریافت مدل‌ها",Padding=new Thickness(12,6,12,6),MinHeight=34};
+        var discoveryStatus=new TextBlock {Text="با زدن دکمه، اتصال محلی و GET /models آزمایش می‌شود.",Foreground=ResourceBrush("Muted"),VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,8,0)};
         DockPanel.SetDock(discover,Dock.Right);discoverRow.Children.Add(discover);discoverRow.Children.Add(discoveryStatus);form.Children.Add(discoverRow);
         discover.Click+=async (_,_)=>
         {
@@ -309,7 +317,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 var models=await AiDesignAdvisor.ListModelsAsync(advisorEndpointField.Text,SecretOrEnvironment(advisorKeyField,"FCC_API_KEY"));
                 advisorModelField.ItemsSource=models;
                 if(string.IsNullOrWhiteSpace(advisorModelField.Text) && models.Count>0)advisorModelField.Text=models[0];
-                discoveryStatus.Text=models.Count==0 ? "مدلی در فهرست FCC پیدا نشد؛ شناسه را دستی وارد کنید." : $"{models.Count} مدل در دسترس است.";
+                discoveryStatus.Text=models.Count==0 ? "اتصال برقرار شد، اما FCC مدلی برنگرداند؛ شناسه را دستی وارد کنید." : $"اتصال موفق است؛ {models.Count} مدل در دسترس است.";
             }
             catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
             {
@@ -317,7 +325,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             }
             finally {discover.IsEnabled=true;}
         };
-        form.Children.Add(Note("تصویر فقط با تأیید جداگانه به FCC محلی فرستاده می‌شود. اگر خود FCC به provider ابری متصل باشد، آن provider ممکن است تصویر و متن را دریافت کند؛ سیاست داده و هزینهٔ FCC را بررسی کنید. خروجی صرفاً پیشنهاد طراحی است، نه فایل ماشین یا تأیید صنعتی."));
+        form.Children.Add(Note("پرامپت، و در صورت اتصال، تصویر فقط پس از تأیید جداگانه به FCC محلی فرستاده می‌شوند. اگر FCC به provider ابری متصل باشد، آن provider ممکن است این داده‌ها را دریافت کند؛ سیاست داده و هزینهٔ FCC را بررسی کنید. خروجی پیشنهاد متنی است، نه فایل ماشین یا تأیید صنعتی."));
         var scroll=new ScrollViewer {Content=form,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         root.Children.Add(scroll);dialog.Content=root;
         save.Click+=(_,_)=>
@@ -585,7 +593,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             ModuleKind.MachineDefinition => "تعداد زه و شروع طرح و پود را تعیین و خروجی را به ورودی ماشین پودگذاری وصل کنید. برند به تنهایی قالب و قطبیت دستگاه را مشخص نمی‌کند.",
             ModuleKind.DesignIdentity => "فیلدهای عنوان و متن دلخواه را وارد کرده و به گزارش متصل کنید.",
             ModuleKind.AiEdit => "این گرهٔ قدیمی فقط برای نمایش نتیجهٔ ذخیره‌شده در پروژه‌های قبلی باقی مانده است؛ تولید تصویر بیرونی غیرفعال است. برای پیشنهاد تازه از مشاور FCC استفاده کنید.",
-            ModuleKind.AiAdvisor => "تصویر فقط پس از تأیید به FCC روی همین رایانه فرستاده می‌شود. پیشنهاد متنی است، خروجی ماشین نیست و باید توسط طراح بازبینی شود.",
+            ModuleKind.AiAdvisor => "پرامپت قابل‌ویرایش است و تصویر ورودی اختیاری است؛ هر درخواست پس از تأیید به FCC محلی فرستاده می‌شود. پیشنهاد باید توسط طراح بازبینی شود و خروجی ماشین نیست.",
             ModuleKind.AutoWeaves => "چند رنگ و چند بافت را انتخاب کنید؛ به ترتیب فهرست، جفت‌های یک‌به‌یک اختصاص می‌یابند و رنگ‌های باقی‌مانده نمایش داده می‌شوند.",
             ModuleKind.BlankDesign => "یک بوم رنگی با عرض و ارتفاع انتخابی بسازید و به ویرایشگر طرح وصل کنید.",
             ModuleKind.DesignEditor => "ویرایش پیکسلی با لایه، قلم، اشکال، انتخاب آزاد و مستطیلی، کپی، جابه‌جایی، کانتور و تصویر مرجع برای Tracing. با تغییر ورودی ویرایش باید دوباره تأیید شود.",
@@ -685,7 +693,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             System.Windows.Automation.AutomationProperties.SetName(card, string.IsNullOrWhiteSpace(node.Label) ? spec.name : node.Label);
 
             var content = new Grid { FlowDirection = FlowDirection.LeftToRight, IsHitTestVisible = false };
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NodeGlyphColumnWidth) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var glyphWell = new Grid { Width = NodeIconSize, Height = NodeIconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Shape shape;
@@ -698,9 +706,9 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                     Height = NodeIconSize,
                     Points = new PointCollection
                     {
-                        new(15*NodeIconScale, 1*NodeIconScale), new(61*NodeIconScale, 1*NodeIconScale),
-                        new(75*NodeIconScale, 20*NodeIconScale), new(61*NodeIconScale, 75*NodeIconScale),
-                        new(15*NodeIconScale, 75*NodeIconScale), new(1*NodeIconScale, 55*NodeIconScale)
+                        new(15*NodeIconScale,0), new(61*NodeIconScale,0),
+                        new(76*NodeIconScale,38*NodeIconScale), new(61*NodeIconScale,76*NodeIconScale),
+                        new(15*NodeIconScale,76*NodeIconScale), new(0,38*NodeIconScale)
                     }
                 };
             else
@@ -708,7 +716,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 {
                     Width = NodeIconSize,
                     Height = NodeIconSize,
-                    Data = new RectangleGeometry(new Rect(NodeIconScale, NodeIconScale, NodeIconSize - 2*NodeIconScale, NodeIconSize - 2*NodeIconScale), 16*NodeIconScale, 16*NodeIconScale),
+                    Data = new RectangleGeometry(new Rect(0,0,NodeIconSize,NodeIconSize), 16*NodeIconScale, 16*NodeIconScale),
                     Stretch = Stretch.Fill
                 };
             shape.Fill = NodeBackground(node.Kind);
@@ -757,7 +765,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             content.Children.Add(title);
 
             var portLayer = new Canvas { Width = NodeVisualWidth, Height = NodeDiameter, IsHitTestVisible = false };
-            void AddSocket(ModuleData data,WireSide side,int portIndex,int portCount)
+            void AddSocket(ModuleNode socketNode,ModuleData data,WireSide side,int portIndex,int portCount)
             {
                 var socket=new Ellipse
                 {
@@ -767,7 +775,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                     StrokeThickness=2,
                     SnapsToDevicePixels=true
                 };
-                PositionPortSocket(socket,side,portIndex,portCount);
+                PositionPortSocket(socket,socketNode,side,portIndex,portCount);
                 portLayer.Children.Add(socket);
             }
             for (int portIndex = 0; portIndex < inputs.Length; portIndex++)
@@ -776,7 +784,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 var sides=incoming.Length==0
                     ? new[]{WireSide.Left}
                     : incoming.Select(edge=>WireAttachmentFor(graph.Nodes.Single(candidate=>candidate.Id==edge.From),node,portIndex,inputs.Length).TargetSide).Distinct().ToArray();
-                foreach(var side in sides)AddSocket(inputs[portIndex].Value,side,portIndex,inputs.Length);
+                foreach(var side in sides)AddSocket(node,inputs[portIndex].Value,side,portIndex,inputs.Length);
             }
             var outgoing=graph.Edges.Where(edge=>edge.From==node.Id).ToArray();
             foreach(var side in outgoing.Select(edge=>
@@ -785,7 +793,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 var targetInputs=ModuleGraph.Inputs(target.Kind);
                 int targetPortIndex=targetInputs.Keys.ToList().IndexOf(edge.Port);
                 return WireAttachmentFor(node,target,targetPortIndex,targetInputs.Count).SourceSide;
-            }).Distinct())AddSocket(ModuleGraph.Output(node.Kind),side,0,1);
+            }).Distinct())AddSocket(node,ModuleGraph.Output(node.Kind),side,0,1);
             var visual = new Grid { Width = NodeVisualWidth, Height = NodeDiameter };
             visual.Children.Add(content);
             visual.Children.Add(portLayer);
@@ -926,7 +934,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     {
             var links=graph.Edges.Where(e=>e.To==node.Id).ToArray();
             var inputs=ModuleGraph.Inputs(node.Kind);
-            bool Optional(string port) => port=="palette" && node.Kind==ModuleKind.ExportData || port=="machine" && (node.Kind is ModuleKind.QualityCheck or ModuleKind.Weft) || port=="image" && node.Kind==ModuleKind.DesignEditor && node.DesignStandalone;
+            bool Optional(string port) => port=="palette" && node.Kind==ModuleKind.ExportData || port=="machine" && (node.Kind is ModuleKind.QualityCheck or ModuleKind.Weft) || port=="image" && (node.Kind==ModuleKind.AiAdvisor || node.Kind==ModuleKind.DesignEditor && node.DesignStandalone);
             if(node.Kind==ModuleKind.DesignEditor && node.DesignStandalone && links.Any(e=>e.Port=="image"))return "بوم مستقل نمی‌تواند ورودی تصویر هم‌زمان داشته باشد.";
             if(node.Kind==ModuleKind.VectorDesign && links.Any(e=>e.Port=="image"))return "استودیوی برداری مستقل است و ورودی تصویر نمی‌پذیرد.";
             foreach(string port in inputs.Keys)
@@ -974,8 +982,10 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                         else if(links.FirstOrDefault(e=>e.Port=="image") is { } aiInputEdge && results.TryGetValue(aiInputEdge.From,out var aiInputValue) && aiInputValue.Image is { } aiInputImage && node.AiInputHash!=ModuleExecutor.ImageFingerprint(aiInputImage))settings="تصویر ورودی تغییر کرده است؛ نتیجهٔ ذخیره‌شده با ورودی فعلی سازگار نیست.";
                         break;
                     case ModuleKind.AiAdvisor:
-                        if(string.IsNullOrWhiteSpace(node.AiAdvice) || node.AiAdviceInputHash is not {Length:64})settings="پیشنهاد را برای تصویر ورودی فعلی با اتصال FCC تولید کنید.";
-                        else if(links.FirstOrDefault(e=>e.Port=="image") is { } advisorInputEdge && results.TryGetValue(advisorInputEdge.From,out var advisorInputValue) && advisorInputValue.Image is { } advisorInputImage && node.AiAdviceInputHash!=ModuleExecutor.ImageFingerprint(advisorInputImage))settings="تصویر ورودی تغییر کرده است؛ پیشنهاد هوشمند را دوباره بسازید.";
+                        if(string.IsNullOrWhiteSpace(node.AiAdvice) || node.AiAdviceInputHash is not {Length:64} && node.AiAdvicePromptHash is not {Length:64})settings="پرامپت را بنویسید و درخواست را با تصویر اختیاری به FCC بفرستید.";
+                        else if((node.AiAdvicePromptHash is not null && node.AiAdvicePromptHash!=AiDesignAdvisor.PromptFingerprint(node.AiPrompt)) || (node.AiAdvicePromptHash is null && !string.IsNullOrWhiteSpace(node.AiPrompt)))settings="پرامپت تغییر کرده است؛ پیشنهاد FCC را دوباره بسازید.";
+                        else if(links.FirstOrDefault(e=>e.Port=="image") is { } advisorInputEdge && results.TryGetValue(advisorInputEdge.From,out var advisorInputValue) && advisorInputValue.Image is { } advisorInputImage && node.AiAdviceInputHash!=ModuleExecutor.ImageFingerprint(advisorInputImage))settings="تصویر ورودی تغییر کرده است؛ پیشنهاد FCC را دوباره بسازید.";
+                        else if(!links.Any(e=>e.Port=="image") && node.AiAdviceInputHash is not null)settings="تصویر قبلی از اتصال حذف شده است؛ پیشنهاد FCC را دوباره بسازید.";
                         break;
                     case ModuleKind.DesignEditor:
                         if(node.DesignStandalone)
@@ -1074,61 +1084,59 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             pair.Value.ToolTip=state+" · دوبار کلیک برای تنظیمات";System.Windows.Automation.AutomationProperties.SetHelpText(pair.Value,state);
         }
     }
-    private static Rect NodeBounds(ModuleNode node)=>new(node.X,node.Y,NodeVisualWidth,NodeDiameter);
     private static Point WireBoundaryPoint(ModuleNode node,WireSide side,int portIndex,int portCount)
     {
-        double offset=PortOffset(portIndex,portCount);
+        var shape=NodeShapeBounds(node);double offset=PortOffset(portIndex,portCount),centerX=shape.Left+shape.Width/2,centerY=shape.Top+shape.Height/2;
+        int inputCount=ModuleGraph.Inputs(node.Kind).Count;
+        if(inputCount==0)
+        {
+            double rx=shape.Width/2,ry=shape.Height/2;
+            return side switch
+            {
+                WireSide.Left=>new Point(centerX-rx*Math.Sqrt(Math.Max(0,1-offset*offset/(ry*ry))),centerY+offset),
+                WireSide.Right=>new Point(centerX+rx*Math.Sqrt(Math.Max(0,1-offset*offset/(ry*ry))),centerY+offset),
+                WireSide.Top=>new Point(centerX+offset,centerY-ry*Math.Sqrt(Math.Max(0,1-offset*offset/(rx*rx)))),
+                WireSide.Bottom=>new Point(centerX+offset,centerY+ry*Math.Sqrt(Math.Max(0,1-offset*offset/(rx*rx)))),
+                _=>throw new ArgumentOutOfRangeException(nameof(side))
+            };
+        }
+        if(inputCount>1)
+        {
+            double shoulder=15*NodeIconScale,halfHeight=shape.Height/2;
+            return side switch
+            {
+                WireSide.Left=>new Point(shape.Left+shoulder*Math.Abs(offset)/halfHeight,centerY+offset),
+                WireSide.Right=>new Point(shape.Right-shoulder*Math.Abs(offset)/halfHeight,centerY+offset),
+                WireSide.Top=>new Point(centerX+offset,shape.Top),
+                WireSide.Bottom=>new Point(centerX+offset,shape.Bottom),
+                _=>throw new ArgumentOutOfRangeException(nameof(side))
+            };
+        }
         return side switch
         {
-            WireSide.Left=>new Point(node.X,node.Y+PortCenter(portIndex,portCount)),
-            WireSide.Right=>new Point(node.X+NodeVisualWidth,node.Y+PortCenter(portIndex,portCount)),
-            WireSide.Top=>new Point(node.X+NodeVisualWidth/2+offset,node.Y),
-            WireSide.Bottom=>new Point(node.X+NodeVisualWidth/2+offset,node.Y+NodeDiameter),
+            WireSide.Left=>new Point(shape.Left,centerY+offset),
+            WireSide.Right=>new Point(shape.Right,centerY+offset),
+            WireSide.Top=>new Point(centerX+offset,shape.Top),
+            WireSide.Bottom=>new Point(centerX+offset,shape.Bottom),
             _=>throw new ArgumentOutOfRangeException(nameof(side))
         };
     }
-    private static void PositionPortSocket(Ellipse socket,WireSide side,int portIndex,int portCount)
+    private static void PositionPortSocket(Ellipse socket,ModuleNode node,WireSide side,int portIndex,int portCount)
     {
-        double offset=PortOffset(portIndex,portCount);
-        switch(side)
-        {
-            case WireSide.Left:Canvas.SetLeft(socket,0);Canvas.SetTop(socket,PortCenter(portIndex,portCount)-socket.Height/2);break;
-            case WireSide.Right:Canvas.SetLeft(socket,NodeVisualWidth-socket.Width);Canvas.SetTop(socket,PortCenter(portIndex,portCount)-socket.Height/2);break;
-            case WireSide.Top:Canvas.SetLeft(socket,NodeVisualWidth/2+offset-socket.Width/2);Canvas.SetTop(socket,0);break;
-            case WireSide.Bottom:Canvas.SetLeft(socket,NodeVisualWidth/2+offset-socket.Width/2);Canvas.SetTop(socket,NodeDiameter-socket.Height);break;
-        }
+        Point boundary=WireBoundaryPoint(node,side,portIndex,portCount);
+        Canvas.SetLeft(socket,boundary.X-node.X-socket.Width/2);
+        Canvas.SetTop(socket,boundary.Y-node.Y-socket.Height/2);
     }
     private static WireAttachment WireAttachmentFor(ModuleNode source,ModuleNode target,int portIndex,int portCount)
     {
-        var choices=new[]
-        {
-            (Gap:target.X-(source.X+NodeVisualWidth),Horizontal:true,Source:WireSide.Right,Target:WireSide.Left),
-            (Gap:source.X-(target.X+NodeVisualWidth),Horizontal:true,Source:WireSide.Left,Target:WireSide.Right),
-            (Gap:target.Y-(source.Y+NodeDiameter),Horizontal:false,Source:WireSide.Bottom,Target:WireSide.Top),
-            (Gap:source.Y-(target.Y+NodeDiameter),Horizontal:false,Source:WireSide.Top,Target:WireSide.Bottom)
-        };
-        var available=choices.Where(choice=>choice.Gap>=0).OrderByDescending(choice=>choice.Gap).ThenByDescending(choice=>choice.Horizontal).ToArray();
-        WireSide sourceSide,targetSide;bool horizontal;
-        if(available.Length>0)
-        {
-            sourceSide=available[0].Source;targetSide=available[0].Target;horizontal=available[0].Horizontal;
-        }
-        else
-        {
-            double dx=(target.X+NodeVisualWidth/2)-(source.X+NodeVisualWidth/2),dy=(target.Y+NodeDiameter/2)-(source.Y+NodeDiameter/2);
-            if(Math.Abs(dx)>=Math.Abs(dy))
-            {
-                horizontal=true;
-                // When cards overlap, attach on their outer faces so a detour can pass around the pair.
-                (sourceSide,targetSide)=dx>=0 ? (WireSide.Left,WireSide.Right) : (WireSide.Right,WireSide.Left);
-            }
-            else
-            {
-                horizontal=false;
-                (sourceSide,targetSide)=dy>=0 ? (WireSide.Top,WireSide.Bottom) : (WireSide.Bottom,WireSide.Top);
-            }
-        }
-        return new WireAttachment(sourceSide,targetSide,horizontal,WireBoundaryPoint(source,sourceSide,0,1),WireBoundaryPoint(target,targetSide,portIndex,portCount));
+        var sourceShape=NodeShapeBounds(source);var targetShape=NodeShapeBounds(target);
+        var sourceCenter=new Point(sourceShape.Left+sourceShape.Width/2,sourceShape.Top+sourceShape.Height/2);
+        var targetCenter=new Point(targetShape.Left+targetShape.Width/2,targetShape.Top+targetShape.Height/2);
+        Vector direction=targetCenter-sourceCenter;if(direction.Length<.001)direction=new Vector(1,0);else direction.Normalize();
+        var attachableSides=new[]{WireSide.Top,WireSide.Bottom,WireSide.Left};
+        WireSide BestSide(Vector outward)=>attachableSides.OrderByDescending(side=>WireSideNormal(side).X*outward.X+WireSideNormal(side).Y*outward.Y).First();
+        WireSide sourceSide=BestSide(direction),targetSide=BestSide(-direction);
+        return new WireAttachment(sourceSide,targetSide,WireBoundaryPoint(source,sourceSide,0,1),WireBoundaryPoint(target,targetSide,portIndex,portCount));
     }
     private static PathGeometry CreateBezierGeometry(Point start,Point control1,Point control2,Point end)
     {
@@ -1165,9 +1173,14 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     }
     private bool CurveIsClear(Point start,Point control1,Point control2,Point end,ModuleNode source,ModuleNode target,IReadOnlyList<Point> samples)
     {
-        var sourceBounds=NodeBounds(source);var targetBounds=NodeBounds(target);
-        for(int i=1;i<samples.Count-1;i++)if(StrictlyContains(sourceBounds,samples[i]) || StrictlyContains(targetBounds,samples[i]))return false;
+        var sourceShape=NodeShapeBounds(source);var targetShape=NodeShapeBounds(target);
+        for(int i=1;i<samples.Count-1;i++)if(StrictlyContains(sourceShape,samples[i]) || StrictlyContains(targetShape,samples[i]))return false;
         var geometryBounds=new Rect(start,end);geometryBounds.Union(control1);geometryBounds.Union(control2);
+        foreach(var description in new[]{NodeDescriptionBounds(source),NodeDescriptionBounds(target)})
+        {
+            if(!geometryBounds.IntersectsWith(description))continue;
+            for(int i=1;i<samples.Count;i++)if(SegmentIntersectsRect(samples[i-1],samples[i],description))return false;
+        }
         foreach(var node in graph.Nodes)
         {
             if(node.Id==source.Id || node.Id==target.Id)continue;
@@ -1356,11 +1369,23 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         }
         center=default;return false;
     }
+    private static Point WireEscapePoint(ModuleNode node,WireSide side,Point anchor,double clearance)
+    {
+        var card=NodeBounds(node);
+        return side switch
+        {
+            WireSide.Left=>new Point(card.Left-clearance,anchor.Y),
+            WireSide.Right=>new Point(card.Right+clearance,anchor.Y),
+            WireSide.Top=>new Point(anchor.X,card.Top-clearance),
+            WireSide.Bottom=>new Point(anchor.X,card.Bottom+clearance),
+            _=>throw new ArgumentOutOfRangeException(nameof(side))
+        };
+    }
     private RoutedWire? FindOrthogonalWire(WireAttachment attachment,ModuleNode source,ModuleNode target,IReadOnlyList<Rect> occupiedButtons)
     {
         double stub=WireRouteClearance+2;
-        Point sourceExit=attachment.Start+WireSideNormal(attachment.SourceSide)*stub;
-        Point targetEntry=attachment.End+WireSideNormal(attachment.TargetSide)*stub;
+        Point sourceExit=WireEscapePoint(source,attachment.SourceSide,attachment.Start,stub);
+        Point targetEntry=WireEscapePoint(target,attachment.TargetSide,attachment.End,stub);
         var obstacles=graph.Nodes.Select(node=>{var bounds=NodeBounds(node);bounds.Inflate(WireRouteClearance,WireRouteClearance);return bounds;}).ToArray();
         if(FindOrthogonalGridRoute(sourceExit,targetEntry,obstacles) is not { } centerRoute)return null;
         var points=SimplifyOrthogonalPoints(new[]{attachment.Start}.Concat(centerRoute).Append(attachment.End));
@@ -1370,11 +1395,10 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     }
     private RoutedWire RouteWire(ModuleNode source,ModuleNode target,int portIndex,int portCount,IReadOnlyList<Rect> occupiedButtons)
     {
-        var attachment=WireAttachmentFor(source,target,portIndex,portCount);double delta=attachment.Horizontal?attachment.End.X-attachment.Start.X:attachment.End.Y-attachment.Start.Y;
-        double direction=delta<0?-1:1;double bend=Math.Min(80,Math.Abs(delta)*.45);
-        Point control1,control2;
-        if(attachment.Horizontal){control1=new Point(attachment.Start.X+direction*bend,attachment.Start.Y);control2=new Point(attachment.End.X-direction*bend,attachment.End.Y);}
-        else{control1=new Point(attachment.Start.X,attachment.Start.Y+direction*bend);control2=new Point(attachment.End.X,attachment.End.Y-direction*bend);}
+        var attachment=WireAttachmentFor(source,target,portIndex,portCount);double distance=(attachment.End-attachment.Start).Length;
+        double bend=Math.Min(80,Math.Max(24,distance*.4));
+        Point control1=attachment.Start+WireSideNormal(attachment.SourceSide)*bend;
+        Point control2=attachment.End+WireSideNormal(attachment.TargetSide)*bend;
         var geometry=CreateBezierGeometry(attachment.Start,control1,control2,attachment.End);var samples=SampleBezier(attachment.Start,control1,control2,attachment.End);Point insertCenter;
         if(CurveIsClear(attachment.Start,control1,control2,attachment.End,source,target,samples) && TryPlaceCurveButton(attachment.Start,control1,control2,attachment.End,samples,occupiedButtons,out insertCenter))
             return new RoutedWire(geometry,attachment.End,BezierTangent(attachment.Start,control1,control2,attachment.End,1),insertCenter);
@@ -1667,15 +1691,19 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 for(int i=0;i<node.DesignFields.Count;i++) { int index=i; var f=node.DesignFields[i]; Field("عنوان",f.Title,s=>node.DesignFields[index]=node.DesignFields[index] with { Title=s }); Field("متن",f.Text,s=>node.DesignFields[index]=node.DesignFields[index] with { Text=s }); Button("حذف این فیلد",()=>{node.DesignFields.RemoveAt(index); Changed(); Inspect();}); }
                 Button("افزودن فیلد",()=>{if(node.DesignFields.Count>=50) {StudioDialogs.Show(this,"حداکثر ۵۰ فیلد مجاز است.");return;} node.DesignFields.Add(new DesignField("عنوان جدید", "")); Changed(); Inspect();}); break;
             case ModuleKind.AiAdvisor:
-                Category("مشاور هوشمند ژاکارد · FCC");
-                AddInspector(Note($"مدل فعلی: {(string.IsNullOrWhiteSpace(advisorModel)?"انتخاب نشده":advisorModel)}\nنشانی FCC محلی: {advisorEndpoint}\nتصویر فقط پس از تأیید به FCC روی همین رایانه فرستاده می‌شود. اگر FCC از provider ابری استفاده کند، ممکن است آن provider نیز داده را دریافت کند."));
+                Category("پرسش و پاسخ · FCC");
+                AddInspector(Note($"مدل فعلی: {(string.IsNullOrWhiteSpace(advisorModel)?"انتخاب نشده":advisorModel)}\nFCC محلی: {advisorEndpoint}\nتصویر اختیاری است؛ می‌توانید فقط با متن پرسش کنید. متن و تصویرِ متصل، پس از تأیید به FCC فرستاده می‌شوند. اگر FCC از provider ابری استفاده کند، ممکن است داده را به آن منتقل کند."));
                 Button("تنظیم FCC و انتخاب مدل",ConfigureFcc);
-                Button("تحلیل تصویر با FCC",async ()=>await GenerateAdvisorAsync(node));
+                AddInspector(new TextBlock {Text="پرامپت / پرسش",FontSize=12,FontWeight=FontWeights.SemiBold,Foreground=ResourceBrush("Muted"),Margin=new Thickness(6,8,6,2)});
+                var advisorPrompt=new TextBox {Text=string.IsNullOrWhiteSpace(node.AiPrompt)?AiDesignAdvisor.DefaultPrompt:node.AiPrompt,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=96,MaxHeight=220,MaxLength=4000,Padding=new Thickness(10),Margin=new Thickness(4)};
+                advisorPrompt.TextChanged+=(_,_)=>{if(node.AiPrompt!=advisorPrompt.Text){node.AiPrompt=advisorPrompt.Text;Changed(node.Id);}};
+                AddInspector(advisorPrompt);
+                Button("ارسال پرسش به FCC",async ()=>await GenerateAdvisorAsync(node));
                 if(!string.IsNullOrWhiteSpace(node.AiAdvice))
                 {
                     var adviceBox=new TextBox {Text=node.AiAdvice,IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=160,MaxHeight=380,Padding=new Thickness(10),Margin=new Thickness(4)};
                     AddInspector(adviceBox);
-                    Button("پاک‌کردن پیشنهاد ذخیره‌شده",()=>{node.AiAdvice=null;node.AiAdviceInputHash=null;Changed(node.Id);Inspect();});
+                    Button("پاک‌کردن پیشنهاد ذخیره‌شده",()=>{node.AiAdvice=null;node.AiAdviceInputHash=null;node.AiAdvicePromptHash=null;Changed(node.Id);Inspect();});
                 }
                 AddInspector(Note("پیشنهاد در فایل پروژه ذخیره می‌شود و به گزارش متصل‌شده افزوده می‌شود؛ خروجی صرفاً راهنمای متنی است و ماشین‌آماده نیست."));
                 break;
@@ -1900,31 +1928,37 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             ConfigureFcc();
             return;
         }
-        var edge=graph.Edges.SingleOrDefault(e=>e.To==node.Id && e.Port=="image");
-        if(edge is null){StudioDialogs.Show(owner,"ابتدا ورودی تصویر را به مشاور وصل کنید.");return;}
         Uri endpoint;
         try {endpoint=AiDesignAdvisor.ValidateBaseUrl(advisorEndpoint);}
         catch(ArgumentException ex){ModuleErrors.Show(owner,ex);return;}
+        string prompt=string.IsNullOrWhiteSpace(node.AiPrompt)?AiDesignAdvisor.DefaultPrompt:node.AiPrompt.Trim();
+        if(prompt.Length>4000){StudioDialogs.Show(owner,"پرامپت نباید بیش از ۴۰۰۰ نویسه باشد.");return;}
+        var edge=graph.Edges.SingleOrDefault(e=>e.To==node.Id && e.Port=="image");
         string? key=advisorKey ?? Environment.GetEnvironmentVariable("FCC_API_KEY");
+        string payloadDescription=edge is null ? "متن پرسش" : "متن پرسش و تصویر متصل";
         var consent=StudioDialogs.Show(owner,
-            $"تصویر طرح به FCC محلی روی همین رایانه ارسال می‌شود:{Environment.NewLine}{endpoint}{Environment.NewLine}{Environment.NewLine}اگر FCC از provider ابری استفاده کند، آن provider نیز ممکن است تصویر و متن را دریافت کند. سیاست داده و هزینهٔ FCC را بررسی کنید. ادامه می‌دهید؟",
-            "رضایت برای ارسال تصویر به FCC",MessageBoxButton.YesNo,MessageBoxImage.Warning);
+            $"{payloadDescription} به FCC محلی روی همین رایانه فرستاده می‌شود:{Environment.NewLine}{endpoint}{Environment.NewLine}{Environment.NewLine}اگر FCC از provider ابری استفاده کند، ممکن است متن و تصویر را به آن provider منتقل کند. سیاست داده و هزینهٔ FCC را بررسی کنید. ادامه می‌دهید؟",
+            "رضایت برای ارسال درخواست به FCC",MessageBoxButton.YesNo,MessageBoxImage.Warning);
         if(consent!=MessageBoxResult.Yes)return;
         try
         {
             busy=true;Inspector.IsEnabled=false;GraphScroll.IsEnabled=ModuleLibrary.IsEnabled=false;
-            Status.Text="در حال دریافت پیشنهاد متنی از مشاور…";
-            var inputs=await Task.Run(()=>ModuleExecutor.Run(graph,edge.From));
-            var image=inputs[edge.From].Image ?? throw new InvalidOperationException("تصویر ورودی آماده نیست.");
-            string hash=await Task.Run(()=>ModuleExecutor.ImageFingerprint(image));
-            string advice=await AiDesignAdvisor.SuggestAsync(image,advisorModel,endpoint.ToString(),key);
-            node.AiAdvice=advice;node.AiAdviceInputHash=hash;
+            Status.Text="در حال دریافت پاسخ از FCC…";
+            BitmapSource? image=null;
+            if(edge is not null)
+            {
+                var inputs=await Task.Run(()=>ModuleExecutor.Run(graph,edge.From));
+                image=inputs[edge.From].Image ?? throw new InvalidOperationException("تصویر ورودی آماده نیست.");
+            }
+            string advice=await AiDesignAdvisor.SuggestAsync(image,prompt,advisorModel,endpoint.ToString(),key);
+            string? imageHash=image is null ? null : await Task.Run(()=>ModuleExecutor.ImageFingerprint(image));
+            node.AiPrompt=prompt;node.AiAdvice=advice;node.AiAdviceInputHash=imageHash;node.AiAdvicePromptHash=AiDesignAdvisor.PromptFingerprint(prompt);
             Changed(node.Id);
             var evaluated=await Task.Run(()=>ModuleExecutor.Run(graph,node.Id));
             MergeResults(evaluated);
             foreach(var evaluatedNode in graph.Nodes.Where(item=>evaluated.ContainsKey(item.Id) && item.PendingInsertionPort is null))evaluatedNode.Configured=true;
             failedNodes.ExceptWith(evaluated.Keys);dirty=true;UpdateTitle();RenderGraph();Inspect();
-            Status.Text="پیشنهاد ذخیره شد؛ آن را پیش از استفاده بازبینی کنید.";
+            Status.Text="پاسخ ذخیره شد؛ آن را پیش از استفاده بازبینی کنید.";
         }
         catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {

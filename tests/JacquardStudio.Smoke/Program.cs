@@ -184,6 +184,36 @@ internal static class Program
             Check(roundedRect.Nodes.Count == 8 && !roundedRect.Nodes[0].CurveToNext && roundedRect.Nodes[1].CurveToNext && roundedRect.Nodes[7].CurveToNext, "rounded SVG rectangles preserve straight edges and curved corners");
             var roundTripSvg = VectorDesignDocument.FromSvg(editableSvg.ToSvg());
             Check(roundTripSvg.Layers.Count == 2 && roundTripSvg.Layers[0].Objects.Count == editableSvg.Layers[0].Objects.Count && !roundTripSvg.Layers[1].Visible, "SVG editable object and layer roundtrip");
+            var studioDocument = new VectorDesignDocument(32, 24);
+            studioDocument.Studio.BackgroundColor = "#F7F5F0"; studioDocument.Studio.RepeatMode = VectorRepeatMode.HalfDrop;
+            studioDocument.Studio.FabricTexture = VectorFabricTexture.Twill; studioDocument.Studio.FabricOpacity = .22;
+            studioDocument.Studio.ShowFrame = false; studioDocument.Studio.ShowGrid = true;
+            studioDocument.Studio.SymmetryEnabled = true; studioDocument.Studio.SymmetrySegments = 6;
+            studioDocument.Studio.SymmetryMode = VectorSymmetryMode.Rotate; studioDocument.Studio.ShowSymmetryGuides = false;
+            studioDocument.CurrentLayer.Objects.Add(new VectorDesignObject { Name = "نشان", Fill = "#C9A58B", Stroke = "none", Paths = new List<VectorDesignPath> { VectorDesignDocument.RoundedRectanglePath(8, 6, 16, 12, 3) } });
+            var studioRoundTrip = VectorDesignDocument.FromSvg(studioDocument.ToSvg());
+            Check(studioRoundTrip.Studio.BackgroundColor == "#F7F5F0" && studioRoundTrip.Studio.RepeatMode == VectorRepeatMode.HalfDrop && studioRoundTrip.Studio.FabricTexture == VectorFabricTexture.Twill && Math.Abs(studioRoundTrip.Studio.FabricOpacity - .22) < 1e-8 && !studioRoundTrip.Studio.ShowFrame && studioRoundTrip.Studio.ShowGrid && studioRoundTrip.Studio.SymmetryEnabled && studioRoundTrip.Studio.SymmetrySegments == 6 && studioRoundTrip.Studio.SymmetryMode == VectorSymmetryMode.Rotate && !studioRoundTrip.Studio.ShowSymmetryGuides, "repeat, symmetry, background, and fabric settings survive an editable SVG roundtrip");
+            var invalidStudio = studioDocument.Clone(); invalidStudio.Studio.FabricOpacity = 1.1;
+            Expect<InvalidDataException>(() => invalidStudio.Validate());
+            Check(VectorStudioAlgorithms.RepeatPreviewPlacements(VectorRepeatMode.HalfDrop).Count == 15 && VectorStudioAlgorithms.RepeatPreviewPlacements(VectorRepeatMode.Brick).Count == 15 && VectorStudioAlgorithms.RepeatPreviewPlacements(VectorRepeatMode.Mirror).Count == 9 && VectorStudioAlgorithms.RepeatPreviewPlacements(VectorRepeatMode.HalfDrop).Single(tile => tile.IsCenter).Column == 0 && VectorStudioAlgorithms.RepeatPreviewPlacements(VectorRepeatMode.HalfDrop).Single(tile => tile.Column == 1 && tile.Row == 0).Y == .5 && VectorStudioAlgorithms.RepeatPreviewPlacements(VectorRepeatMode.Brick).Single(tile => tile.Column == 0 && tile.Row == 1).X == .5, "centered repeat layouts include staggered bleed tiles and retain the editable center");
+            var symmetrySource = new VectorDesignObject { Name = "نقطه", Fill = "none", Stroke = "#000000", Paths = new List<VectorDesignPath> { new() { Nodes = new List<VectorDesignNode> { VectorDesignDocument.Node(22, 12) } } } };
+            var mirrorCopies = VectorStudioAlgorithms.CreateSymmetryCopies(symmetrySource, 32, 24, 4, VectorSymmetryMode.Mirror);
+            Check(mirrorCopies.Count == 4 && mirrorCopies.Select(item => item.Id).Distinct().Count() == 4 && mirrorCopies[0].Id == symmetrySource.Id && Math.Abs(mirrorCopies[1].Paths[0].Nodes[0].X - 16) < 1e-8 && Math.Abs(mirrorCopies[1].Paths[0].Nodes[0].Y - 6) < 1e-8 && Math.Abs(mirrorCopies[2].Paths[0].Nodes[0].X - 10) < 1e-8, "radial mirror symmetry produces unique, correctly reflected editable copies");
+            var leafStamp = VectorStudioAlgorithms.CreateStampPath("leaf", new System.Windows.Point(20, 20), 1.5);
+            var spiralStamp = VectorStudioAlgorithms.CreateSpiral(new System.Windows.Point(20, 20), new System.Windows.Point(25, 20), 3);
+            Check(leafStamp.Closed && leafStamp.Nodes.Count == 2 && Math.Abs(leafStamp.Nodes[0].Y - -34) < 1e-8 && spiralStamp.Paths.Single().Nodes.Count == 73 && Math.Abs(spiralStamp.Paths.Single().Nodes[^1].X - 25) < 1e-8, "fabric motif stamps and editable spiral paths honor their geometry settings");
+            Check(VectorStudioAlgorithms.Colorways.Count >= 4 && VectorStudioAlgorithms.Colorways.All(colorway => colorway.Palette.Count >= 3), "built-in fabric colorways provide distinct multi-color palettes");
+            var repeatRaster = VectorStudioRenderer.Render(studioDocument, repeatedPattern: true, scale: 1, includeFabric: false);
+            Check(repeatRaster.PixelWidth == 96 && repeatRaster.PixelHeight == 72, "half-drop print renderer emits a bounded 3×3 repeat raster");
+            string printSvg = VectorStudioSvgExport.Build(studioDocument, repeatedPattern: true, includeFabric: true);
+            var printRoot = System.Xml.Linq.XDocument.Parse(printSvg).Root!;
+            Check((string?)printRoot.Attribute("data-export-scope") == "pattern-3x3" && (string?)printRoot.Attribute("width") == "96px" && printRoot.Descendants().Count(element => element.Name.LocalName == "use") >= 15, "repeat SVG export keeps the tile metadata and emits the staggered print layout");
+            var separatedDocument = new VectorDesignDocument(16, 8); separatedDocument.Studio.BackgroundColor = "#FFFFFF";
+            separatedDocument.CurrentLayer.Objects.Add(new VectorDesignObject { Name = "قرمز", Fill = "#FF0000", Stroke = "none", Paths = new List<VectorDesignPath> { VectorDesignDocument.RoundedRectanglePath(1, 1, 6, 6, 0) } });
+            separatedDocument.CurrentLayer.Objects.Add(new VectorDesignObject { Name = "آبی", Fill = "#0000FF", Stroke = "none", Paths = new List<VectorDesignPath> { VectorDesignDocument.RectanglePath(9, 1, 6, 6) } });
+            var redSeparation = VectorStudioRenderer.Render(separatedDocument, isolatedColor: "#FF0000");
+            var separationPixels = new byte[16 * 8 * 4]; redSeparation.CopyPixels(separationPixels, 16 * 4, 0);
+            Check(separationPixels[(3 * 16 + 3) * 4 + 2] == 255 && separationPixels[(3 * 16 + 11) * 4 + 2] == 255 && separationPixels[(3 * 16 + 11) * 4] == 255, "isolated print channel keeps the selected color and replaces other channels with the page ground");
             var svgRaster = editableSvg.Render(64, 48);
             Check(svgRaster.PixelWidth == 64 && svgRaster.PixelHeight == 48, "SVG vector renderer supports explicit output dimensions");
             const string crispSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect x=\"2\" y=\"1\" width=\"3\" height=\"5\" fill=\"#000000\" stroke=\"none\"/></svg>";
@@ -277,7 +307,7 @@ internal static class Program
             Check(loadedProfile.Manufacturer=="Bonas" && loadedProfile.Setup.TotalHooks=="30" && loadedProfile.Setup.DesignStart=="4", "independent machine profile roundtrip");
             Expect<ArgumentException>(()=>MachineProfile.Validate(profileSetup with { DesignStart="30" },"Bonas"));
             Check(AiDesignAdvisor.ValidateBaseUrl(AiDesignAdvisor.DefaultBaseUrl).AbsolutePath=="/v1","FCC advisor defaults to its documented local v1 API");
-            Check(AiDesignAdvisor.ValidateBaseUrl("http://localhost:8082/v1").IsLoopback,"FCC accepts loopback addresses on the current computer");
+            Check(AiDesignAdvisor.ValidateBaseUrl("http://localhost:8082/v1").IsLoopback && AiDesignAdvisor.ValidateBaseUrl("http://127.0.0.1:8082/v1/models").AbsolutePath=="/v1","FCC accepts loopback addresses and normalizes a pasted /models endpoint to its base API path");
             Expect<ArgumentException>(()=>AiDesignAdvisor.ValidateBaseUrl("http://provider.example/v1"));
             Expect<ArgumentException>(()=>AiDesignAdvisor.ValidateBaseUrl("https://provider.example/v1"));
             Expect<ArgumentException>(()=>AiDesignAdvisor.ValidateBaseUrl("https://user@provider.example/v1"));
@@ -290,13 +320,33 @@ internal static class Program
                 Check(models.SequenceEqual(new[]{"local/vision-model","local/text-model"}) && advisorHandler.LastRequestUri?.AbsolutePath=="/v1/models","FCC model discovery uses its local models endpoint");
                 var advice=AiDesignAdvisor.SuggestAsync(b.Image,"local/vision-model",AiDesignAdvisor.DefaultBaseUrl,"local-test-key",advisorClient).GetAwaiter().GetResult();
                 Check(advice.Contains("پیشنهاد",StringComparison.Ordinal) && advisorHandler.LastRequestUri?.AbsolutePath=="/v1/chat/completions" && advisorHandler.LastAuthorization=="Bearer local-test-key" && advisorHandler.LastBody?.Contains("data:image/png;base64,",StringComparison.Ordinal)==true && advisorHandler.LastBody.Contains("local/vision-model",StringComparison.Ordinal),"FCC advisor sends a bounded image prompt using its local chat-completions endpoint");
+                const string textPrompt="فقط از روی متن، سه نکتهٔ کوتاه برای انتخاب رنگ تار و پود پیشنهاد بده.";
+                var textAdvice=AiDesignAdvisor.SuggestAsync(null,textPrompt,"local/text-model",AiDesignAdvisor.DefaultBaseUrl,"local-test-key",advisorClient).GetAwaiter().GetResult();
+                using var textRequest=JsonDocument.Parse(advisorHandler.LastBody!);
+                var textContent=textRequest.RootElement.GetProperty("messages")[1].GetProperty("content");
+                Check(textAdvice.Contains("پیشنهاد",StringComparison.Ordinal) && textContent.ValueKind==JsonValueKind.String && textContent.GetString()==textPrompt && !advisorHandler.LastBody.Contains("image_url",StringComparison.Ordinal) && !advisorHandler.LastBody.Contains("data:image",StringComparison.Ordinal) && advisorHandler.LastBody.Contains("local/text-model",StringComparison.Ordinal),"FCC accepts a custom prompt as text-only content without encoding or requiring an image");
+                Check(AiDesignAdvisor.PromptFingerprint(textPrompt).Length==64 && AiDesignAdvisor.PromptFingerprint(textPrompt)!=AiDesignAdvisor.PromptFingerprint(textPrompt+" تغییر"),"FCC prompt fingerprints are stable SHA-256 values and distinguish edits");
+            }
+            var fccErrorHandler=new FakeAiAdvisorHandler {FailureStatusCode=System.Net.HttpStatusCode.Unauthorized,FailureBody="{\"error\":{\"message\":\"invalid_api_key\"}}"};
+            using(var fccErrorClient=new System.Net.Http.HttpClient(fccErrorHandler))
+            {
+                string failure="";try{_=AiDesignAdvisor.ListModelsAsync(AiDesignAdvisor.DefaultBaseUrl,"bad-key",fccErrorClient).GetAwaiter().GetResult();}catch(InvalidOperationException ex){failure=ex.Message;}
+                Check(failure.Contains("HTTP 401",StringComparison.Ordinal) && failure.Contains("invalid_api_key",StringComparison.Ordinal),"FCC connection diagnostics preserve the HTTP status and bounded provider error details");
             }
             var advisorGraph=new ModuleGraph();var advisorSource=advisorGraph.Add(ModuleKind.Load,0,0);advisorSource.ImagePng=ModuleExecutor.EmbedImage(b.Image);
             var advisorNode=advisorGraph.Add(ModuleKind.AiAdvisor,310,0);advisorNode.AiAdvice="پیشنهاد نمونه برای بازبینی";advisorNode.AiAdviceInputHash=ModuleExecutor.ImageFingerprint(b.Image);
             var advisorReport=advisorGraph.Add(ModuleKind.Report,620,0);advisorGraph.Connect(advisorSource.Id,advisorNode.Id,"image");advisorGraph.Connect(advisorNode.Id,advisorReport.Id,"report");
             var advisorResult=ModuleExecutor.Run(advisorGraph,advisorReport.Id)[advisorReport.Id];
-            Check(advisorResult.ReportItems?.Single().Value.DesignFields?.Single().Text=="پیشنهاد نمونه برای بازبینی" && advisorResult.ReportItems.Single().Value.QualityNotes?.Single().Contains("خروجی ماشین")==true,"FCC design advice is saved as a reportable non-machine metadata result");
+            Check(advisorResult.ReportItems?.Single().Value.DesignFields?.Single().Text=="پیشنهاد نمونه برای بازبینی" && advisorResult.ReportItems.Single().Value.QualityNotes?.Single().Contains("خروجی ماشین")==true,"legacy image-based FCC advice remains reportable as non-machine metadata");
+            advisorNode.AiPrompt="پرامپت تازه برای پیشنهاد قدیمی";Expect<InvalidOperationException>(()=>ModuleExecutor.Run(advisorGraph,advisorReport.Id));advisorNode.AiPrompt="";
             advisorNode.AiAdviceInputHash=new string('0',64);Expect<InvalidOperationException>(()=>ModuleExecutor.Run(advisorGraph,advisorReport.Id));
+            const string storedTextPrompt="پیشنهاد را فقط بر اساس توضیح متنی من بنویس.";
+            var textAdvisorGraph=new ModuleGraph();var textAdvisorNode=textAdvisorGraph.Add(ModuleKind.AiAdvisor,0,0);textAdvisorNode.AiPrompt=storedTextPrompt;textAdvisorNode.AiAdvice="سه نکتهٔ رنگی برای بازبینی.";textAdvisorNode.AiAdvicePromptHash=AiDesignAdvisor.PromptFingerprint(storedTextPrompt);
+            var textAdvisorReport=textAdvisorGraph.Add(ModuleKind.Report,310,0);textAdvisorGraph.Connect(textAdvisorNode.Id,textAdvisorReport.Id,"report");
+            var textAdvisorResult=ModuleExecutor.Run(textAdvisorGraph,textAdvisorReport.Id)[textAdvisorReport.Id];
+            var textAdviceFields=textAdvisorResult.ReportItems?.Single().Value.DesignFields?.Select(field=>field.Text).ToArray();
+            Check(textAdvisorNode.AiAdviceInputHash is null && textAdviceFields?.SequenceEqual(new[]{storedTextPrompt,"سه نکتهٔ رنگی برای بازبینی."})==true,"prompt-only FCC advice is valid without an image and its prompt is included in the report");
+            textAdvisorNode.AiPrompt+=" تغییر";Expect<InvalidOperationException>(()=>ModuleExecutor.Run(textAdvisorGraph,textAdvisorReport.Id));
             var safeMap=MachineComposer.Compose(b.Image,new MachineSetup(LeftWidth:"1",RightWidth:"1",LeftPattern:new WeavePattern(1,1,new byte[]{0}),RightPattern:new WeavePattern(1,1,new byte[]{255}),AbsoluteLayout:true,TotalHooks:"9",DesignStart:"3"));
             var safeInput=new ModuleValue(ModuleData.Fabric,safeMap.Image,Composition:safeMap); var safeFabric=CompositionView.Fabric(safeMap);
             var sameEdited=ModuleExecutor.ApplyFloatEdit(safeInput,ModuleExecutor.EmbedImage(safeFabric));
@@ -1145,13 +1195,37 @@ internal static class Program
                 foreach(var socket in PortLayerFor(node).Children.OfType<System.Windows.Shapes.Ellipse>())
                 {
                     double left=System.Windows.Controls.Canvas.GetLeft(socket),top=System.Windows.Controls.Canvas.GetTop(socket);
-                    bool touches=Math.Abs(endpoint.X-(node.X+left))<.1 && Math.Abs(endpoint.Y-(node.Y+top+socket.Height/2))<.1
-                        || Math.Abs(endpoint.X-(node.X+left+socket.Width))<.1 && Math.Abs(endpoint.Y-(node.Y+top+socket.Height/2))<.1
-                        || Math.Abs(endpoint.Y-(node.Y+top))<.1 && Math.Abs(endpoint.X-(node.X+left+socket.Width/2))<.1
-                        || Math.Abs(endpoint.Y-(node.Y+top+socket.Height))<.1 && Math.Abs(endpoint.X-(node.X+left+socket.Width/2))<.1;
-                    if(touches && (expectedColor is null || socket.Fill is SolidColorBrush brush && brush.Color==expectedColor.Value))return true;
+                    bool centered=Math.Abs(endpoint.X-(node.X+left+socket.Width/2))<.1 && Math.Abs(endpoint.Y-(node.Y+top+socket.Height/2))<.1;
+                    if(centered && (expectedColor is null || socket.Fill is SolidColorBrush brush && brush.Color==expectedColor.Value))return true;
                 }
                 return false;
+            }
+            var nodeShapeBoundsMethod=typeof(ModuleWindow).GetMethod("NodeShapeBounds",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!;
+            Rect ShapeBoundsFor(ModuleNode node)=>(Rect)nodeShapeBoundsMethod.Invoke(null,new object?[]{node})!;
+            static double DistanceToSegment(Point point,Point start,Point end)
+            {
+                var segment=end-start;double lengthSquared=segment.LengthSquared;
+                double t=lengthSquared<1e-9?0:Math.Clamp(((point-start).X*segment.X+(point-start).Y*segment.Y)/lengthSquared,0,1);
+                return (point-(start+segment*t)).Length;
+            }
+            bool PointOnNodeShape(ModuleNode node,Point point)
+            {
+                var bounds=ShapeBoundsFor(node);var local=new Point(point.X-bounds.Left,point.Y-bounds.Top);var shape=nodeShapes[node.Id];
+                if(shape is System.Windows.Shapes.Ellipse)
+                {
+                    double rx=shape.Width/2,ry=shape.Height/2;
+                    return Math.Abs((local.X*local.X)/(rx*rx)+(local.Y*local.Y)/(ry*ry)-1)<.02;
+                }
+                if(shape is System.Windows.Shapes.Polygon polygon)
+                {
+                    for(int i=0;i<polygon.Points.Count;i++)if(DistanceToSegment(local,polygon.Points[i],polygon.Points[(i+1)%polygon.Points.Count])<.25)return true;
+                    return false;
+                }
+                double centerX=bounds.Width/2,centerY=bounds.Height/2;
+                return Math.Abs(local.X)<.25 && Math.Abs(local.Y-centerY)<.25
+                    || Math.Abs(local.X-bounds.Width)<.25 && Math.Abs(local.Y-centerY)<.25
+                    || Math.Abs(local.Y)<.25 && Math.Abs(local.X-centerX)<.25
+                    || Math.Abs(local.Y-bounds.Height)<.25 && Math.Abs(local.X-centerX)<.25;
             }
             bool ConnectionsUseVisibleSockets(ModuleGraph candidateGraph)
             {
@@ -1164,7 +1238,7 @@ internal static class Program
                 return true;
             }
             static bool InsideNode(ModuleNode node,Point point)=>point.X>node.X+.5 && point.X<node.X+258-.5 && point.Y>node.Y+.5 && point.Y<node.Y+124-.5;
-            static bool OnNodeEdge(ModuleNode node,Point point)=>point.X>=node.X-.1 && point.X<=node.X+258+.1 && point.Y>=node.Y-.1 && point.Y<=node.Y+124+.1 && (Math.Abs(point.X-node.X)<.1 || Math.Abs(point.X-(node.X+258))<.1 || Math.Abs(point.Y-node.Y)<.1 || Math.Abs(point.Y-(node.Y+124))<.1);
+            static bool InsideDescription(ModuleNode node,Point point)=>point.X>node.X+96+.5 && point.X<node.X+258-.5 && point.Y>node.Y+.5 && point.Y<node.Y+124-.5;
             static double DistanceToRoute(Point point,IReadOnlyList<Point> points)
             {
                 double result=double.PositiveInfinity;for(int i=1;i<points.Count;i++){var segment=points[i]-points[i-1];double length=segment.LengthSquared;double t=length<1e-9?0:Math.Clamp(((point-points[i-1]).X*segment.X+(point-points[i-1]).Y*segment.Y)/length,0,1);result=Math.Min(result,(point-(points[i-1]+segment*t)).Length);}return result;
@@ -1175,15 +1249,17 @@ internal static class Program
                 foreach(var pair in wires.Zip(candidateGraph.Edges))
                 {
                     var wire=pair.First;var edge=pair.Second;var points=FlattenWire(wire);var source=candidateGraph.Nodes.Single(node=>node.Id==edge.From);var target=candidateGraph.Nodes.Single(node=>node.Id==edge.To);
-                    if(points.Count<2 || !OnNodeEdge(source,points[0]) || !OnNodeEdge(target,points[^1]))return false;
+                    if(points.Count<2 || !PointOnNodeShape(source,points[0]) || !PointOnNodeShape(target,points[^1]))return false;
                     for(int segment=1;segment<points.Count;segment++)
                     {
                         var start=points[segment-1];var end=points[segment];int steps=Math.Max(1,(int)Math.Ceiling((end-start).Length/4));
                         for(int step=0;step<=steps;step++)
                         {
-                            if(segment==1 && step==0 || segment==points.Count-1 && step==steps)continue;
                             var sample=start+(end-start)*((double)step/steps);
-                            foreach(var node in candidateGraph.Nodes)if(InsideNode(node,sample))return false;
+                            foreach(var node in candidateGraph.Nodes)
+                            {
+                                if((node.Id==source.Id || node.Id==target.Id) ? InsideDescription(node,sample) : InsideNode(node,sample))return false;
+                            }
                         }
                     }
                     int childIndex=wireLayer.Children.IndexOf(wire);if(childIndex<0 || wireLayer.Children[childIndex+1] is not System.Windows.Shapes.Path arrow || arrow.Data is not PathGeometry arrowGeometry)return false;
@@ -1205,7 +1281,7 @@ internal static class Program
                 }
                 return true;
             }
-            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresAvoidCards(moduleGraph) && ConnectionsUseVisibleSockets(moduleGraph) && InsertButtonsLeaveWireVisible(moduleGraph),"every connector visibly joins matching source and target sockets, avoids node cards, points its arrow at the destination, and leaves room for the splice control");
+            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresAvoidCards(moduleGraph) && ConnectionsUseVisibleSockets(moduleGraph) && InsertButtonsLeaveWireVisible(moduleGraph),"every connector joins matching sockets on the actual node outlines, stays out of descriptions and intermediate cards, points at its destination, and leaves room for the splice control");
             Check(graphCanvasForWires.Children.IndexOf(wireLayer)<graphCanvasForWires.Children.IndexOf(nodeLayer) && nodeVisual.Background==Brushes.Transparent,"node labels remain in a transparent layer above connector lines");
             var originalNodePositions=moduleGraph.Nodes.Select(node=>(node.X,node.Y)).ToArray();moduleGraph.Arrange(3,4);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresAvoidCards(moduleGraph) && ConnectionsUseVisibleSockets(moduleGraph) && InsertButtonsLeaveWireVisible(moduleGraph),"arranged graph routes backward wires through clear lanes, keeps both endpoint sockets attached, and avoids hiding lines behind intermediate nodes");
@@ -1215,7 +1291,7 @@ internal static class Program
             var upSource=routingGraph.Add(ModuleKind.Load,5500,400);var upTarget=routingGraph.Add(ModuleKind.Resize,5500,100);routingGraph.Connect(upSource.Id,upTarget.Id,"image");
             typeof(ModuleWindow).GetField("graph",moduleFlags)!.SetValue(moduleWindow,routingGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             var reversePortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[1]).Child).Children[1];var downPortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[3]).Child).Children[1];var upPortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[5]).Child).Children[1];
-            Check(WiresAvoidCards(routingGraph) && ConnectionsUseVisibleSockets(routingGraph) && InsertButtonsLeaveWireVisible(routingGraph) && System.Windows.Controls.Canvas.GetLeft(reversePortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())>240 && System.Windows.Controls.Canvas.GetTop(downPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())==0 && System.Windows.Controls.Canvas.GetTop(upPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())>100,"reverse, downward, and upward links have matching visible source sockets, touch the target sockets, and point their arrowheads correctly");
+            Check(WiresAvoidCards(routingGraph) && ConnectionsUseVisibleSockets(routingGraph) && InsertButtonsLeaveWireVisible(routingGraph) && reversePortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Any() && downPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Any() && upPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Any(),"reverse, downward, and upward links terminate at the geometric node outlines, avoid node descriptions, and point their arrowheads correctly");
             var blockedGraph=new ModuleGraph();var blockedSource=blockedGraph.Add(ModuleKind.Load,6400,100);var blockedCard=blockedGraph.Add(ModuleKind.Resize,6100,100);var blockedTarget=blockedGraph.Add(ModuleKind.Resize,5800,100);blockedGraph.Connect(blockedSource.Id,blockedTarget.Id,"image");
             typeof(ModuleWindow).GetField("graph",moduleFlags)!.SetValue(moduleWindow,blockedGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);var blockedRoute=FlattenWire(VisibleWires().Single());
             Check(WiresAvoidCards(blockedGraph) && ConnectionsUseVisibleSockets(blockedGraph) && InsertButtonsLeaveWireVisible(blockedGraph) && blockedRoute.Any(point=>point.Y<blockedCard.Y-8 || point.Y>blockedCard.Y+124+8),"a backward wire blocked by a node in the same row takes a complete clear detour and remains attached to both socket endpoints");
@@ -1225,6 +1301,10 @@ internal static class Program
             var multiCard=(System.Windows.Controls.Border)nodeLayer.Children[^1];var multiVisual=(System.Windows.Controls.Grid)multiCard.Child;var multiLayout=(System.Windows.Controls.Grid)multiVisual.Children[0];
             Check(nodeShapes[multiInputNode.Id] is System.Windows.Shapes.Polygon polygon && polygon.Points.Count==6 && multiLayout.Children.OfType<System.Windows.Controls.StackPanel>().Any(stack=>stack.Children.OfType<System.Windows.Controls.TextBlock>().Any(text=>text.Text=="مقایسه دو طرح")),"multi-input comparison nodes use a polygon icon well and keep their title beside the icon");
             moduleGraph.Remove(multiInputNode.Id);selectedModuleField.SetValue(moduleWindow,visualNode.Id);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);nodeVisual=(System.Windows.Controls.Border)nodeLayer.Children[0];sourceShape=nodeShapes[visualNode.Id];
+            var polygonGraph=new ModuleGraph();var polygonSourceA=polygonGraph.Add(ModuleKind.Load,7800,100);var polygonSourceB=polygonGraph.Add(ModuleKind.Load,7800,430);var polygonTarget=polygonGraph.Add(ModuleKind.Compare,8250,265);polygonGraph.Connect(polygonSourceA.Id,polygonTarget.Id,"first");polygonGraph.Connect(polygonSourceB.Id,polygonTarget.Id,"second");
+            graphField.SetValue(moduleWindow,polygonGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            Check(WiresAvoidCards(polygonGraph) && ConnectionsUseVisibleSockets(polygonGraph) && VisibleWires().Length==2 && nodeShapes[polygonTarget.Id] is System.Windows.Shapes.Polygon,"both inputs of a polygon comparison node terminate on its sloped geometric outline and have aligned visible sockets");
+            graphField.SetValue(moduleWindow,moduleGraph);selectedModuleField.SetValue(moduleWindow,visualNode.Id);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);nodeVisual=(System.Windows.Controls.Border)nodeLayer.Children[0];sourceShape=nodeShapes[visualNode.Id];
             Check(moduleWindow.Icon is not null,"workspace window uses the new Jacquard executable icon");
             Check(moduleWindow.FindName("WorkspaceEmblem") is null,"the legacy oversized SAM watermark is absent from the canvas");
             var failedSet=(HashSet<Guid>)typeof(ModuleWindow).GetField("failedNodes",moduleFlags)!.GetValue(moduleWindow)!;visualNode.ImagePng=ModuleExecutor.EmbedImage(inputImage);visualNode.Configured=true;typeof(ModuleWindow).GetMethod("RenderSelection",moduleFlags)!.Invoke(moduleWindow,null);
@@ -1254,6 +1334,12 @@ internal static class Program
             var currentAiHash=aiNode.AiInputHash!;aiNode.AiInputHash=currentAiHash[..^1]+(currentAiHash[^1]=='0'?"1":"0");
             Check(nodeReasonMethod.Invoke(moduleWindow,new object?[]{aiNode}) is string aiReason && aiReason.Contains("تصویر ورودی تغییر کرده"),"AI node flags results whose input fingerprint is stale");
             graphField.SetValue(moduleWindow,moduleGraph);resultsField.SetValue(moduleWindow,previousResults);failedSet.Clear();
+            var advisorEditorGraph=new ModuleGraph();var advisorEditorNode=advisorEditorGraph.Add(ModuleKind.AiAdvisor,0,0);
+            graphField.SetValue(moduleWindow,advisorEditorGraph);selectedModuleField.SetValue(moduleWindow,advisorEditorNode.Id);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);typeof(ModuleWindow).GetMethod("Inspect",moduleFlags)!.Invoke(moduleWindow,null);
+            var advisorOptions=moduleInspector.Children.OfType<System.Windows.Controls.StackPanel>().Single(panel=>Equals(panel.Tag,"module-options"));var advisorPromptField=advisorOptions.Children.OfType<System.Windows.Controls.TextBox>().Single();
+            Check(advisorPromptField.Text==AiDesignAdvisor.DefaultPrompt && advisorPromptField.MaxLength==4000 && advisorPromptField.AcceptsReturn,"FCC advisor inspector shows a multiline, bounded, editable default prompt without requiring an image connection");
+            advisorPromptField.Text="پرسش آزمایشیِ بدون تصویر";Check(advisorEditorNode.AiPrompt==advisorPromptField.Text,"editing the FCC prompt persists it on the selected graph node");
+            graphField.SetValue(moduleWindow,moduleGraph);selectedModuleField.SetValue(moduleWindow,visualNode.Id);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);typeof(ModuleWindow).GetMethod("Inspect",moduleFlags)!.Invoke(moduleWindow,null);
             var cropDialog=new GraphCropWindow(inputImage,cropNode.Crop,inputHash); var cropRoot=(System.Windows.Controls.DockPanel)cropDialog.Content; var cropToolbar=(System.Windows.Controls.WrapPanel)cropRoot.Children[0];
             var applyCrop=cropToolbar.Children.OfType<System.Windows.Controls.Button>().Single(b=>Equals(b.Content,"اعمال تنظیمات و بستن"));
             cropDialog.Loaded+=(_,_)=>cropDialog.Dispatcher.BeginInvoke(new Action(()=>applyCrop.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
@@ -1570,10 +1656,14 @@ internal sealed class FakeAiAdvisorHandler : System.Net.Http.HttpMessageHandler
     public Uri? LastRequestUri { get; private set; }
     public string? LastAuthorization { get; private set; }
     public string? LastBody { get; private set; }
+    public System.Net.HttpStatusCode? FailureStatusCode { get; init; }
+    public string? FailureBody { get; init; }
     protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,CancellationToken cancellationToken)
     {
         LastRequestUri=request.RequestUri;
         LastAuthorization=request.Headers.Authorization is { } auth ? auth.Scheme+" "+auth.Parameter : null;
+        if(FailureStatusCode is { } failureStatus)
+            return new System.Net.Http.HttpResponseMessage(failureStatus){Content=new System.Net.Http.StringContent(FailureBody ?? string.Empty,System.Text.Encoding.UTF8,"application/json")};
         if(request.Method==System.Net.Http.HttpMethod.Get && request.RequestUri?.AbsolutePath=="/v1/models")
             return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new System.Net.Http.StringContent("{\"data\":[{\"id\":\"local/vision-model\"},{\"id\":\"local/text-model\"}]}",System.Text.Encoding.UTF8,"application/json")};
         if(request.Method==System.Net.Http.HttpMethod.Post && request.RequestUri?.AbsolutePath=="/v1/chat/completions")
