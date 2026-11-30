@@ -1114,7 +1114,36 @@ internal static class Program
             var nodeVisual=(System.Windows.Controls.Border)nodeLayer.Children[0];var visualNode=moduleGraph.Nodes[0];
             var nodeShapes=(Dictionary<Guid,System.Windows.Shapes.Shape>)typeof(ModuleWindow).GetField("nodeShapes",moduleFlags)!.GetValue(moduleWindow)!;
             var sourceShape=nodeShapes[visualNode.Id];
-            Check(nodeVisual.Width==258 && nodeVisual.Height==124 && sourceShape is System.Windows.Shapes.Ellipse && sourceShape.Width==76 && sourceShape.Height==76,"zero-input source nodes use a compact circular icon well with adjacent title");
+            var sourceVisualGrid=(System.Windows.Controls.Grid)nodeVisual.Child;var sourceContent=(System.Windows.Controls.Grid)sourceVisualGrid.Children[0];var sourceGlyphWell=sourceContent.Children.OfType<System.Windows.Controls.Grid>().Single();var sourceIcon=sourceGlyphWell.Children.OfType<System.Windows.Shapes.Path>().Single();
+            Check(nodeVisual.Width==258 && nodeVisual.Height==124 && sourceShape is System.Windows.Shapes.Ellipse && Math.Abs(sourceShape.Width-60.8)<.01 && Math.Abs(sourceShape.Height-60.8)<.01 && Math.Abs(sourceIcon.Width-31.2)<.01 && Math.Abs(sourceIcon.Height-31.2)<.01,"node geometry and SVG icon are exactly 20 percent smaller while the card layout stays compact");
+            var wireLayer=(System.Windows.Controls.Canvas)moduleWindow.FindName("WireLayer");var graphCanvasForWires=(System.Windows.Controls.Canvas)moduleWindow.FindName("GraphCanvas");
+            System.Windows.Shapes.Path[] VisibleWires()=>wireLayer.Children.OfType<System.Windows.Shapes.Path>().Where(path=>path.StrokeThickness==2.5 && path.Data is PathGeometry pathGeometry && pathGeometry.Figures.Any(figure=>figure.Segments.OfType<BezierSegment>().Any())).ToArray();
+            bool WiresStayWithinGaps()
+            {
+                foreach(var wire in VisibleWires())
+                {
+                    var figure=((PathGeometry)wire.Data).Figures.Single();var curve=(BezierSegment)figure.Segments.Single();double minX=Math.Min(figure.StartPoint.X,curve.Point3.X),maxX=Math.Max(figure.StartPoint.X,curve.Point3.X);
+                    if(curve.Point1.X<minX-.01 || curve.Point1.X>maxX+.01 || curve.Point2.X<minX-.01 || curve.Point2.X>maxX+.01)return false;
+                }
+                return true;
+            }
+            bool InsertButtonsLeaveWireVisible()
+            {
+                var buttons=wireLayer.Children.OfType<System.Windows.Controls.Button>().Where(button=>Equals(button.ToolTip,"درج ماژول سازگار در این اتصال")).ToArray();
+                if(buttons.Length!=moduleGraph.Edges.Count)return false;
+                foreach(var pair in VisibleWires().Zip(buttons))
+                {
+                    var figure=((PathGeometry)pair.First.Data).Figures.Single();var curve=(BezierSegment)figure.Segments.Single();double x=(figure.StartPoint.X+curve.Point3.X)/2,y=(figure.StartPoint.Y+curve.Point3.Y)/2;
+                    double buttonX=System.Windows.Controls.Canvas.GetLeft(pair.Second)+pair.Second.Width/2,buttonY=System.Windows.Controls.Canvas.GetTop(pair.Second)+pair.Second.Height/2;
+                    double dx=buttonX-x,dy=buttonY-y;if(Math.Sqrt(dx*dx+dy*dy)<18)return false;
+                }
+                return true;
+            }
+            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresStayWithinGaps() && InsertButtonsLeaveWireVisible(),"connector curves remain continuous between nodes and insertion controls sit clear of the wire path");
+            Check(graphCanvasForWires.Children.IndexOf(wireLayer)<graphCanvasForWires.Children.IndexOf(nodeLayer) && nodeVisual.Background==Brushes.Transparent,"node labels remain in a transparent layer above connector lines");
+            var originalNodePositions=moduleGraph.Nodes.Select(node=>(node.X,node.Y)).ToArray();moduleGraph.Arrange(3,4);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresStayWithinGaps() && InsertButtonsLeaveWireVisible(),"arranged node layouts keep every connection visible without overshooting or overlay buttons");
+            for(int i=0;i<moduleGraph.Nodes.Count;i++){moduleGraph.Nodes[i].X=originalNodePositions[i].X;moduleGraph.Nodes[i].Y=originalNodePositions[i].Y;}typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             Check(ModuleIcons.BackgroundColor(visualNode.Kind) is null && ((SolidColorBrush)sourceShape.Fill).Color==((SolidColorBrush)app.FindResource("GraphSourceImage")).Color,"source nodes use the reference soft category palette, not a heavy rectangular card");
             var multiInputNode=moduleGraph.Add(ModuleKind.Compare,2450,500);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             var multiCard=(System.Windows.Controls.Border)nodeLayer.Children[^1];var multiVisual=(System.Windows.Controls.Grid)multiCard.Child;var multiLayout=(System.Windows.Controls.Grid)multiVisual.Children[0];
@@ -1244,9 +1273,9 @@ internal static class Program
             progressWindowType.GetMethod("ShowCancelled")!.Invoke(progressWindow, null);
             Check(((System.Windows.Controls.TextBlock)progressWindowType.GetField("stageText", progressFlags)!.GetValue(progressWindow)!).Text == "دریافت لغو شد" && cancelButton.Content as string == "بستن", "updater displays a dismissible cancelled result");
             progressWindow.Close(); moduleWindow.Close();
-            Check(AppVersion.Display == "047.2.0.0-a1", "QAVNS v047 generation-two prerelease is read from version.txt");
+            Check(AppVersion.Display == "048.1.0.0", "requested final v048.1.0.0 version is read from version.txt");
             Check(ReleaseUpdater.CompareVersions("044.0.0.0-a2", "044.0.0.0-a1") > 0 && ReleaseUpdater.CompareVersions("044.0.0.0", "044.0.0.0-a2") > 0, "release updater orders prerelease and final versions");
-            Check(ReleaseUpdater.CompareVersions("047.2.0.0-a1", "046.1.0.0-a1") > 0 && ReleaseUpdater.CompareVersions("044.0.0.0-a2", "044.0.0.0-a2") == 0, "release updater orders v047 above the current v046 and compares identical releases");
+            Check(ReleaseUpdater.CompareVersions("048.1.0.0", "047.2.0.0-a1") > 0 && ReleaseUpdater.CompareVersions("048.1.0.0", "048.1.0.0-a1") > 0 && ReleaseUpdater.CompareVersions("044.0.0.0-a2", "044.0.0.0-a2") == 0, "release updater orders the requested v048 final build above the v047 alpha");
             var paletteRows = indexedSession.Palette!.Colors.Select((c,i) => new PaletteEntry { Index=i, ColorCode=$"#{c:X6}", PixelCount=indexedSession.Palette.Counts[i], Percent=100d*indexedSession.Palette.Counts[i]/256, Brush=new SolidColorBrush(Color.FromRgb((byte)(c>>16),(byte)(c>>8),(byte)c)) }).ToArray();
             var paletteSheet = PaletteImage.Render(paletteRows,false); Check(paletteSheet.PixelWidth > 1000 && paletteSheet.PixelHeight > 2000, "palette sheet fits all 256 entries across columns");
             string paletteFile = Path.Combine(dir,"palette.png"); PaletteImage.Save(paletteSheet,paletteFile,Array.Empty<string>()); Check(ImageLoader.Load(paletteFile,0).Image.PixelWidth == paletteSheet.PixelWidth, "palette PNG opens at correct dimensions"); Expect<IOException>(() => PaletteImage.Save(paletteSheet,paletteFile,new[]{paletteFile}));

@@ -25,7 +25,9 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private readonly List<FrameworkElement> inspectorResultItems = new();
     private const double NodeDiameter=124;
     private const double NodeVisualWidth=258;
-    private const double NodeIconSize=76;
+    private const double NodeIconScale=.8;
+    private const double NodeIconSize=76*NodeIconScale;
+    private const double WireInsertOffset=24;
     private const string SoftwareOwnerDisplay="میرخلیلی";
     private static double PortCenter(int index,int count) => NodeDiameter/2 + (index-(count-1)/2.0)*32;
     private IReadOnlyDictionary<Guid,ModuleValue> results = new Dictionary<Guid,ModuleValue>();
@@ -684,22 +686,28 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 {
                     Width = NodeIconSize,
                     Height = NodeIconSize,
-                    Points = new PointCollection { new(15, 1), new(61, 1), new(75, 20), new(61, 75), new(15, 75), new(1, 55) }
+                    Points = new PointCollection
+                    {
+                        new(15*NodeIconScale, 1*NodeIconScale), new(61*NodeIconScale, 1*NodeIconScale),
+                        new(75*NodeIconScale, 20*NodeIconScale), new(61*NodeIconScale, 75*NodeIconScale),
+                        new(15*NodeIconScale, 75*NodeIconScale), new(1*NodeIconScale, 55*NodeIconScale)
+                    }
                 };
             else
                 shape = new System.Windows.Shapes.Path
                 {
                     Width = NodeIconSize,
                     Height = NodeIconSize,
-                    Data = new RectangleGeometry(new Rect(1, 1, NodeIconSize - 2, NodeIconSize - 2), 16, 16),
+                    Data = new RectangleGeometry(new Rect(NodeIconScale, NodeIconScale, NodeIconSize - 2*NodeIconScale, NodeIconSize - 2*NodeIconScale), 16*NodeIconScale, 16*NodeIconScale),
                     Stretch = Stretch.Fill
                 };
             shape.Fill = NodeBackground(node.Kind);
             shape.Stroke = ResourceBrush("Border");
-            shape.StrokeThickness = 2;
+            shape.StrokeThickness = 2*NodeIconScale;
             shape.SnapsToDevicePixels = true;
             glyphWell.Children.Add(shape);
-            var icon = ModuleIcons.Create(node.Kind, 39);
+            var icon = ModuleIcons.Create(node.Kind, 39*NodeIconScale);
+            if(icon is Shape iconShape) iconShape.StrokeThickness*=NodeIconScale;
             glyphWell.Children.Add(icon);
             content.Children.Add(glyphWell);
             nodeShapes[node.Id] = shape;
@@ -1049,13 +1057,25 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         {
             var from=graph.Nodes.Single(n=>n.Id==edge.From); var to=graph.Nodes.Single(n=>n.Id==edge.To); int port=ModuleGraph.Inputs(to.Kind).Keys.ToList().IndexOf(edge.Port);
             double offset=PortCenter(port,ModuleGraph.Inputs(to.Kind).Count)-NodeDiameter/2;
-            var start=new Point(from.X+NodeVisualWidth,from.Y+NodeDiameter/2); var end=new Point(to.X,to.Y+NodeDiameter/2+offset); double bend=Math.Max(60,Math.Abs(end.X-start.X)*.45);
-            var figure=new PathFigure { StartPoint=start }; figure.Segments.Add(new BezierSegment(new Point(start.X+bend,start.Y),new Point(end.X-bend,end.Y),end,true));
+            var start=new Point(from.X+NodeVisualWidth,from.Y+NodeDiameter/2); var end=new Point(to.X,to.Y+NodeDiameter/2+offset);
+            double horizontalDistance=end.X-start.X;
+            double direction=horizontalDistance<0 ? -1 : 1;
+            // Keep Bezier handles inside the actual gap; a fixed minimum made short links loop behind nodes.
+            double bend=Math.Min(80,Math.Abs(horizontalDistance)*.45);
+            var control1=new Point(start.X+direction*bend,start.Y);
+            var control2=new Point(end.X-direction*bend,end.Y);
+            var figure=new PathFigure { StartPoint=start }; figure.Segments.Add(new BezierSegment(control1,control2,end,true));
             var geometry=new PathGeometry(); geometry.Figures.Add(figure); var wire=new System.Windows.Shapes.Path { Data=geometry, Stroke=edge==selectedWire ? ResourceBrush("GraphSelection") : Brush(SocketColor(ModuleGraph.Output(from.Kind))), StrokeThickness=edge==selectedWire ? 4 : 2.5, StrokeStartLineCap=PenLineCap.Round, StrokeEndLineCap=PenLineCap.Round, Opacity=.9, IsHitTestVisible=false }; if(edge.Port=="report") wire.StrokeDashArray=new DoubleCollection { 4,3 }; WireLayer.Children.Add(wire);
             var arrowFigure=new PathFigure {StartPoint=new Point(end.X-10,end.Y-5),IsClosed=true,IsFilled=true};arrowFigure.Segments.Add(new LineSegment(end,true));arrowFigure.Segments.Add(new LineSegment(new Point(end.X-10,end.Y+5),true));var arrow=new System.Windows.Shapes.Path {Data=new PathGeometry(new[]{arrowFigure}),Fill=wire.Stroke,IsHitTestVisible=false};WireLayer.Children.Add(arrow);
             var hit=new System.Windows.Shapes.Path { Data=geometry,Stroke=Brushes.Transparent,StrokeThickness=16,Cursor=Cursors.Hand,ToolTip="انتخاب اتصال؛ Delete برای حذف" }; hit.MouseLeftButtonDown+=(_,e)=>{if(busy)return; selectedWire=edge; selected=null; connecting=null; Focus(); DrawWires(); RenderSelection(); Inspect(); Status.Text="اتصال انتخاب شد؛ کلید Delete را برای حذف بزنید."; e.Handled=true;}; WireLayer.Children.Add(hit);
-            var add=new Button {Content="+",Width=26,Height=26,Padding=new Thickness(0),FontSize=18,FontWeight=FontWeights.Bold,ToolTip="درج ماژول سازگار در این اتصال",Background=ResourceBrush("Surface"),Foreground=ResourceBrush("PrimaryText"),BorderBrush=ResourceBrush("Border")};
-            Canvas.SetLeft(add,(start.X+end.X)/2-13); Canvas.SetTop(add,(start.Y+end.Y)/2-13); add.Click+=(_,e)=>{e.Handled=true;if(!busy)InsertOnWire(edge);}; WireLayer.Children.Add(add);
+            // Move the splice affordance off the curve so the whole connector remains visible.
+            var tangent=new Vector(horizontalDistance-direction*bend,end.Y-start.Y);
+            if(tangent.Length<.001)tangent=new Vector(direction,0);
+            tangent.Normalize();
+            var normal=new Vector(-tangent.Y,tangent.X);
+            var insertCenter=new Point((start.X+end.X)/2+normal.X*WireInsertOffset,(start.Y+end.Y)/2+normal.Y*WireInsertOffset);
+            var add=new Button {Content="+",Width=22,Height=22,Padding=new Thickness(0),FontSize=15,FontWeight=FontWeights.Bold,ToolTip="درج ماژول سازگار در این اتصال",Background=ResourceBrush("Surface"),Foreground=ResourceBrush("PrimaryText"),BorderBrush=ResourceBrush("Border")};
+            Canvas.SetLeft(add,insertCenter.X-add.Width/2); Canvas.SetTop(add,insertCenter.Y-add.Height/2); add.Click+=(_,e)=>{e.Handled=true;if(!busy)InsertOnWire(edge);}; WireLayer.Children.Add(add);
         }
     }
     private void InsertOnWire(ModuleEdge edge)

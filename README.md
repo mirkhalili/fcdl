@@ -4,24 +4,24 @@
 
 ## دانلودها و نسخه‌ها
 
-فایل‌های انتشار در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases) نگهداری می‌شوند. نسخهٔ آزمایشی جاری **v047.2.0.0-a1** و فایل‌هایش لینک مستقیم دارند. مسیرهای `/releases/latest/download/` به آخرین نسخه‌ای اشاره می‌کنند که GitHub به‌عنوان انتشار پایدار علامت زده است و پیش‌انتشار را لزوماً انتخاب نمی‌کنند.
+فایل‌های انتشار در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases) نگهداری می‌شوند. نسخهٔ نهایی جاری **v048.1.0.0** است و فایل‌هایش پس از موفقیت build، Smoke و آزمون نصب/ارتقای Windows منتشر شده‌اند.
 
 | مورد | دریافت مستقیم |
 |---|---|
-| صفحهٔ پیش‌انتشار جاری | [Jacquard Studio v047.2.0.0-a1](https://github.com/mirkhalili/fcdl/releases/tag/v047.2.0.0-a1) |
-| نصب‌کنندهٔ v047 | [دانلود JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/download/v047.2.0.0-a1/JacquardStudio-Setup.exe) |
-| بستهٔ سایت v047 | [دانلود بستهٔ وب‌سایت و پنل](https://github.com/mirkhalili/fcdl/releases/download/v047.2.0.0-a1/JacquardStudio-website-updated.zip) |
-| نسخه و چک‌سام‌های v047 | [version.txt](https://github.com/mirkhalili/fcdl/releases/download/v047.2.0.0-a1/version.txt) · [MD5.txt](https://github.com/mirkhalili/fcdl/releases/download/v047.2.0.0-a1/MD5.txt) · [SHA256.txt](https://github.com/mirkhalili/fcdl/releases/download/v047.2.0.0-a1/SHA256.txt) |
+| صفحهٔ انتشار v048 | [Jacquard Studio v048.1.0.0](https://github.com/mirkhalili/fcdl/releases/tag/v048.1.0.0) |
+| نصب‌کنندهٔ ویندوز | [دانلود JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/download/v048.1.0.0/JacquardStudio-Setup.exe) |
+| بستهٔ سایت و پنل | [دانلود ZIP وب‌سایت](https://github.com/mirkhalili/fcdl/releases/download/v048.1.0.0/JacquardStudio-website-updated.zip) |
+| نسخه و چک‌سام‌های نصب‌کننده | [version.txt](https://github.com/mirkhalili/fcdl/releases/download/v048.1.0.0/version.txt) · [MD5.txt](https://github.com/mirkhalili/fcdl/releases/download/v048.1.0.0/MD5.txt) · [SHA256.txt](https://github.com/mirkhalili/fcdl/releases/download/v048.1.0.0/SHA256.txt) |
 | نصب‌کنندهٔ آخرین انتشار پایدار | [دانلود JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Setup.exe) |
 | وب‌سایت و پنل آخرین انتشار پایدار | [بستهٔ سایت (ZIP)](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-website-updated.zip) |
 | ابزار صدور لایسنس | [License Issuer برای ویندوز](https://github.com/mirkhalili/fcdl/releases/latest/download/Jacquard-LicenseIssuer.exe) |
 | نشان Jacquard Studio | [PNG آخرین انتشار پایدار](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Mark.png) · [SVG منبع](src/JacquardStudio/Assets/Studio/jacquard-mark.svg) |
 
-برای دریافت همهٔ فایل‌ها و نسخه‌های پیشین، به صفحهٔ [Releases](https://github.com/mirkhalili/fcdl/releases) بروید. آرشیو کد منبع نیز در هر انتشار GitHub موجود است. پیش‌انتشارها پس از موفقیت build، Smoke و آزمون نصب/ارتقای Windows منتشر می‌شوند؛ وب‌سایت روی هاست جداگانه همچنان نیازمند استقرار دستی و پیکربندی کلیدهای خصوصی خودتان است.
+برای دریافت همهٔ فایل‌ها و نسخه‌های پیشین، به صفحهٔ [Releases](https://github.com/mirkhalili/fcdl/releases) بروید. آرشیو کد منبع نیز در هر انتشار GitHub موجود است. فایل وب‌سایت روی هاست جداگانه مستقر می‌شود و نیازمند پیکربندی کلیدهای خصوصی همان هاست است.
 
 این پروژه برای طراحی یک نرم‌افزار دسکتاپ ویندوزی با رابط کاربری حرفه‌ای، فارسی و انگلیسی آغاز شده است. هدف نهایی آن، فراهم‌کردن مسیر تبدیل دوطرفه بین تصاویر **TIFF / BMP** و فایل‌های مورد استفاده کنترلرهای ژاکارد، همراه با بررسی تنظیمات، پیش‌نمایش و گزارش تبدیل است.
 
-> **رابط کاربری نسخهٔ ۴۷:** فضای کار Vazir بازرس ثابتی در راست، کتابخانهٔ ماژول گروه‌بندی‌شده و قابل جست‌وجو در چپ و بوم گراف در مرکز دارد. ماژول‌ها را می‌توان نشان‌دار کرد؛ گره‌های گراف با آیکون SVG، شکلِ وابسته به نوع ورودی و حلقه‌های انتخاب/خطا نمایش داده می‌شوند. تم ژاکارد با آبی کبالت `#2C60F6` پیش‌فرض است و چهار تم دیگر نیز قابل انتخاب‌اند. ماژول تازهٔ مشاور طراحی از API سازگار با FCC استفاده می‌کند؛ پیش از هر ارسال تصویر رضایت می‌گیرد و پیشنهاد متنی را به گزارش می‌افزاید، نه اینکه فایل ماشین بسازد. نسخهٔ آزمایشی `v047.2.0.0-a1` در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases/tag/v047.2.0.0-a1) و [دانلود مستقیم نصب‌کننده](https://github.com/mirkhalili/fcdl/releases/download/v047.2.0.0-a1/JacquardStudio-Setup.exe) در دسترس است. هیچ نسخه یا خروجی‌ای برای سازگاری صنعتی تأیید نشده و استقرار وب‌سایت روی هاست جداگانه انجام می‌شود؛ جزئیات در [یادداشت انتشار و فضای کار](Docs/WORKSPACE-SITE-UPDATE.md) آمده است.
+> **رابط کاربری نسخهٔ ۴۸:** فضای کار Vazir بازرس ثابتی در راست، کتابخانهٔ ماژول گروه‌بندی‌شده و قابل جست‌وجو در چپ و بوم گراف در مرکز دارد. ماژول‌ها نشان‌دارشدنی‌اند؛ گره‌ها آیکون SVG، شکل متناسب با ورودی و حلقه‌های انتخاب/خطا دارند. اتصال‌ها با منحنی کامل میان گره‌ها رسم می‌شوند و دکمهٔ درج ماژول از روی خط کنار می‌رود؛ در محل تقاطع، عنوان گره در لایهٔ بالاتر از خط می‌ماند. آیکون و قاب هندسی گره ۲۰٪ کوچک‌تر شده‌اند. پنج تم قابل انتخاب‌اند و مشاور طراحی FCC برای ارسال تصویر رضایت جداگانه می‌گیرد؛ پیشنهادش متنی است و فایل ماشین نمی‌سازد. نسخهٔ نهایی `v048.1.0.0` در [صفحهٔ انتشار](https://github.com/mirkhalili/fcdl/releases/tag/v048.1.0.0) و [دانلود مستقیم نصب‌کننده](https://github.com/mirkhalili/fcdl/releases/download/v048.1.0.0/JacquardStudio-Setup.exe) موجود است. هیچ نسخه یا خروجی‌ای برای سازگاری صنعتی تأیید نشده و استقرار وب‌سایت روی هاست جداگانه انجام می‌شود؛ جزئیات در [یادداشت انتشار و فضای کار](Docs/WORKSPACE-SITE-UPDATE.md) آمده است.
 
 ## مسئله‌ای که حل می‌کنیم
 
@@ -104,13 +104,13 @@ JC4، JC5 و JC6 نام کنترلر هستند و لزوماً پسوند فا�
 
 ## راه‌اندازی و مشارکت
 
-کد و دستور ساخت در [مستند مرحله اول](Docs/09-stage-01.md) و بخشی از قابلیت‌های محیط ماژولی در [یادداشت مرحله ۳۱](Docs/39-stage-31.md) آمده‌اند. نسخهٔ کاری در `version.txt` مشخص می‌شود؛ پیش‌انتشار `v047.2.0.0-a1` را از [صفحهٔ انتشار](https://github.com/mirkhalili/fcdl/releases/tag/v047.2.0.0-a1) یا [نصب‌کنندهٔ مستقیم](https://github.com/mirkhalili/fcdl/releases/download/v047.2.0.0-a1/JacquardStudio-Setup.exe) دریافت کنید. دارایی‌های انتشار پس از موفقیت Windows build، Smoke و آزمون نصب/ارتقا تولید می‌شوند. این نسخه برای آزمایش رابط و قابلیت‌هاست؛ هیچ خروجی‌ای برای تولید صنعتی تأیید نشده است. مجوز پروژه هنوز تعیین نشده است.
+کد و دستور ساخت در [مستند مرحله اول](Docs/09-stage-01.md) و بخشی از قابلیت‌های محیط ماژولی در [یادداشت مرحله ۳۱](Docs/39-stage-31.md) آمده‌اند. نگارش نهایی `v048.1.0.0` را از [صفحهٔ انتشار](https://github.com/mirkhalili/fcdl/releases/tag/v048.1.0.0) یا [نصب‌کنندهٔ مستقیم](https://github.com/mirkhalili/fcdl/releases/download/v048.1.0.0/JacquardStudio-Setup.exe) دریافت کنید. این فایل‌ها پس از موفقیت Windows build، Smoke و آزمون نصب/ارتقا ساخته و منتشر شده‌اند. هیچ خروجی‌ای برای تولید صنعتی تأیید نشده است. مجوز پروژه هنوز تعیین نشده است.
 
 برای انتخاب اولین مسیر صنعتی، به **مدل دقیق کنترلر و نسخه آن** و در صورت امکان **فایل تصویر و فایل ماشین متناظر که قبلاً روی همان دستگاه پذیرفته شده است** نیاز داریم. نمونه‌های محرمانه بدون اجازه در مخزن قرار نمی‌گیرند.
 
 ### نسخهٔ کاری
 
-شمارهٔ جاری `047.2.0.0-a1` در `version.txt` نگهداری می‌شود. بر پایهٔ QAVNS، RSN از `046` به `047` رسیده و تغییر بنیادین ظاهر، نسل را از `1` به `2` برده است؛ فیلدهای قابلیت و تصحیح به `0` بازنشانی شده‌اند و `a1` پیش‌انتشار آلفای نخست است. صفحهٔ [انتشار v047](https://github.com/mirkhalili/fcdl/releases/tag/v047.2.0.0-a1) مرجع فایل‌های آمادهٔ این نسخه است.
+نگارش جاری `048.1.0.0` در `version.txt` ثبت شده است؛ صفر ابتدای RSN برای قالب سه‌رقمی QAVNS است و نسخهٔ عددی فایل‌های ویندوز `48.1.0.0` است. صفحهٔ [انتشار نهایی v048](https://github.com/mirkhalili/fcdl/releases/tag/v048.1.0.0) مرجع نصب‌کننده، بستهٔ سایت و چک‌سام‌هاست.
 
 ### یادداشت‌های پیش‌نمایش تاریخی
 

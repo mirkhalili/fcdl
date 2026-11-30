@@ -275,6 +275,7 @@
                             </Canvas.Background>
                             <Canvas x:Name="AnnotationLayer" Width="1" Height="1"/>
                             <Canvas x:Name="WireLayer" Width="1" Height="1"/>
+                            <!-- Keep node cards above connector paths so labels remain on top of any crossing line. -->
                             <Canvas x:Name="NodeLayer" Width="1" Height="1"/>
                         </Canvas>
                     </ScrollViewer>
