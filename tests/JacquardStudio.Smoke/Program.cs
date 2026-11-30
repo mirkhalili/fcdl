@@ -295,7 +295,7 @@ internal static class Program
             var advisorNode=advisorGraph.Add(ModuleKind.AiAdvisor,310,0);advisorNode.AiAdvice="پیشنهاد نمونه برای بازبینی";advisorNode.AiAdviceInputHash=ModuleExecutor.ImageFingerprint(b.Image);
             var advisorReport=advisorGraph.Add(ModuleKind.Report,620,0);advisorGraph.Connect(advisorSource.Id,advisorNode.Id,"image");advisorGraph.Connect(advisorNode.Id,advisorReport.Id,"report");
             var advisorResult=ModuleExecutor.Run(advisorGraph,advisorReport.Id)[advisorReport.Id];
-            Check(advisorResult.ReportItems?.Single().Value.DesignFields?.Single().Text=="پیشنهاد نمونه برای بازبینی" && advisorResult.ReportItems.Single().Value.QualityNotes?.Single().Contains("فایل ماشین")==true,"FCC design advice is saved as a reportable non-machine metadata result");
+            Check(advisorResult.ReportItems?.Single().Value.DesignFields?.Single().Text=="پیشنهاد نمونه برای بازبینی" && advisorResult.ReportItems.Single().Value.QualityNotes?.Single().Contains("خروجی ماشین")==true,"FCC design advice is saved as a reportable non-machine metadata result");
             advisorNode.AiAdviceInputHash=new string('0',64);Expect<InvalidOperationException>(()=>ModuleExecutor.Run(advisorGraph,advisorReport.Id));
             var safeMap=MachineComposer.Compose(b.Image,new MachineSetup(LeftWidth:"1",RightWidth:"1",LeftPattern:new WeavePattern(1,1,new byte[]{0}),RightPattern:new WeavePattern(1,1,new byte[]{255}),AbsoluteLayout:true,TotalHooks:"9",DesignStart:"3"));
             var safeInput=new ModuleValue(ModuleData.Fabric,safeMap.Image,Composition:safeMap); var safeFabric=CompositionView.Fabric(safeMap);
@@ -1104,7 +1104,7 @@ internal static class Program
             var resizeTile=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.Resize));var resizeSurface=(System.Windows.Controls.Grid)resizeTile.Child;
             resizeSurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>button.Tag is ModuleKind kind && kind==ModuleKind.Resize).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             var addedResize = moduleGraph.Nodes.Last(); Check(moduleGraph.Nodes.Count == 11 && addedResize.Kind == ModuleKind.Resize, "adding a second independent module through a library tile");
-            var firstLibraryTile=libraryCards[0];var firstLibrarySurface=(System.Windows.Controls.Grid)firstLibraryTile.Child;
+            var firstLibraryTile=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.Load));var firstLibrarySurface=(System.Windows.Controls.Grid)firstLibraryTile.Child;
             var aiLibraryTile=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.AiEdit));var aiLibrarySurface=(System.Windows.Controls.Grid)aiLibraryTile.Child;
             var moduleHelp=firstLibrarySurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="راهنمای طرح نقشه‌بیتی");
             var aiConfigure=aiLibrarySurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="تنظیم اتصال هوش مصنوعی");

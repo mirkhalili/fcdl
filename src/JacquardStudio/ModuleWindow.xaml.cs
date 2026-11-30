@@ -279,8 +279,8 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         var advisorEndpointField=TextField(advisorEndpoint,true);AddField("نشانی پایهٔ API (معمولاً /v1)",advisorEndpointField);
         var advisorModelField=new ComboBox {IsEditable=true,Text=advisorModel,FlowDirection=FlowDirection.LeftToRight,Padding=new Thickness(7),Margin=new Thickness(3,3,3,8),MinHeight=36};
         AddField("شناسهٔ مدل",advisorModelField);
-        var advisorKey=new PasswordBox {Padding=new Thickness(8,6,8,6),Margin=new Thickness(3,3,3,8),MinHeight=36,MaxLength=4096};
-        AddField("کلید این اجرا (خالی = متغیر FCC_API_KEY یا سرویس محلی بدون کلید)",advisorKey);
+        var advisorKeyField=new PasswordBox {Padding=new Thickness(8,6,8,6),Margin=new Thickness(3,3,3,8),MinHeight=36,MaxLength=4096};
+        AddField("کلید این اجرا (خالی = متغیر FCC_API_KEY یا سرویس محلی بدون کلید)",advisorKeyField);
         var discoverRow=new DockPanel {FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(3,0,3,6)};
         var discover=new Button {Content="خواندن فهرست مدل‌ها",Padding=new Thickness(12,6,12,6),MinHeight=34};
         var discoveryStatus=new TextBlock {Text="فهرست مدل‌ها فقط پس از درخواست شما خوانده می‌شود.",Foreground=ResourceBrush("Muted"),VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,8,0)};
@@ -290,7 +290,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             discover.IsEnabled=false;discoveryStatus.Text="در حال دریافت فهرست مدل‌ها…";
             try
             {
-                var models=await AiDesignAdvisor.ListModelsAsync(advisorEndpointField.Text,SecretOrEnvironment(advisorKey,"FCC_API_KEY"));
+                var models=await AiDesignAdvisor.ListModelsAsync(advisorEndpointField.Text,SecretOrEnvironment(advisorKeyField,"FCC_API_KEY"));
                 advisorModelField.ItemsSource=models;
                 if(string.IsNullOrWhiteSpace(advisorModelField.Text) && models.Count>0)advisorModelField.Text=models[0];
                 discoveryStatus.Text=models.Count==0 ? "مدلی با قالب messages پیدا نشد؛ شناسه را دستی وارد کنید." : $"{models.Count} مدل در دسترس است.";
@@ -315,7 +315,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 if(advisorModelValue.Length>200)throw new ArgumentException("شناسهٔ مدل مشاور بیش از ۲۰۰ نویسه است.");
                 _=AiDesignAdvisor.ValidateBaseUrl(advisorEndpointField.Text);
                 aiEndpoint=imageUri.ToString();aiModel=imageModelValue;aiKey=string.IsNullOrWhiteSpace(imageKey.Password)?null:imageKey.Password;
-                advisorEndpoint=advisorEndpointField.Text.Trim().TrimEnd('/');advisorModel=advisorModelValue;advisorKey=string.IsNullOrWhiteSpace(advisorKey.Password)?null:advisorKey.Password;
+                advisorEndpoint=advisorEndpointField.Text.Trim().TrimEnd('/');advisorModel=advisorModelValue;advisorKey=string.IsNullOrWhiteSpace(advisorKeyField.Password)?null:advisorKeyField.Password;
                 preferences.AiImageEndpoint=aiEndpoint;preferences.AiImageModel=aiModel;
                 preferences.AiAdvisorEndpoint=advisorEndpoint;preferences.AiAdvisorModel=advisorModel;
                 preferences.Save();
