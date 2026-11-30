@@ -29,7 +29,30 @@ jobs:
       - name: Package website
         run: |
           cd website
-          zip -qr ../jacquard-website.zip public private راهنمای-نصب.md
+          cp ../Docs/THIRD-PARTY-NOTICES.md THIRD-PARTY-NOTICES.md
+          cp راهنمای-نصب.md INSTALL.md
+          zip -qr ../jacquard-website.zip public private tools INSTALL.md THIRD-PARTY-NOTICES.md
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('../jacquard-website.zip') as archive:
+              entries = set(archive.namelist())
+          required = {
+              'THIRD-PARTY-NOTICES.md', 'INSTALL.md', 'public/index.php',
+              'public/latest.php', 'public/download-info.php', 'public/releases.php',
+              'public/user-center.php', 'public/assets/home.js', 'public/assets/style.css',
+              'public/assets/jacquard-mark.svg',
+              'public/assets/banners/jacquard-weave-banner.jpg',
+              'public/assets/banners/vector-design-banner.jpg',
+              'public/assets/banners/fabric-simulation-banner.jpg',
+              'public/assets/icons/vector-editor.svg',
+              'tools/reset-admin-password.php', 'tools/admin-hash-generator.html',
+              'tools/admin-hash-generator.js', 'tools/vendor/bcrypt.min.js',
+              'tools/vendor/LICENSE.txt', 'private/config.example.php'
+          }
+          missing = required - entries
+          if missing:
+              raise SystemExit(f'Website package is missing required public/recovery files: {sorted(missing)}')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Jacquard-Website-Prototype

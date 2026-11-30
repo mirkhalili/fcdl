@@ -4,24 +4,24 @@
 
 ## دانلودها و نسخه‌ها
 
-فایل‌های انتشار در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases) نگهداری می‌شوند. لینک‌های زیر به آخرین انتشار رسمی اشاره می‌کنند و با انتشار نسخه‌های بعدی ثابت می‌مانند:
+فایل‌های انتشار در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases) نگهداری می‌شوند. نگارش این شاخه **v050.1.1.1** (نسخهٔ عددی ویندوز `50.1.1.1`) است؛ workflow پس از موفقیت build، Smoke و آزمون نصب/ارتقای Windows، فایل‌ها را در نشانی‌های نسخهٔ زیر قرار می‌دهد.
 
 | مورد | دریافت مستقیم |
 |---|---|
-| برنامهٔ ویندوز | [دانلود نصب‌کنندهٔ Jacquard Studio](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Setup.exe) |
-| شمارهٔ نسخه | [دانلود فایل version.txt](https://github.com/mirkhalili/fcdl/releases/latest/download/version.txt) |
-| چک‌سام MD5 نصب‌کننده | [دانلود فایل MD5.txt](https://github.com/mirkhalili/fcdl/releases/latest/download/MD5.txt) |
-| چک‌سام SHA-256 نصب‌کننده | [دانلود فایل SHA256.txt](https://github.com/mirkhalili/fcdl/releases/latest/download/SHA256.txt) |
-| وب‌سایت و پنل مدیریت | [بستهٔ سایت (ZIP)](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-website-updated.zip) |
+| صفحهٔ انتشار v050 | [Jacquard Studio v050.1.1.1](https://github.com/mirkhalili/fcdl/releases/tag/v050.1.1.1) |
+| نصب‌کنندهٔ ویندوز | [دانلود JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/download/v050.1.1.1/JacquardStudio-Setup.exe) |
+| بستهٔ سایت و پنل | [دانلود ZIP وب‌سایت](https://github.com/mirkhalili/fcdl/releases/download/v050.1.1.1/JacquardStudio-website-updated.zip) |
+| نسخه و چک‌سام‌های نصب‌کننده | [version.txt](https://github.com/mirkhalili/fcdl/releases/download/v050.1.1.1/version.txt) · [MD5.txt](https://github.com/mirkhalili/fcdl/releases/download/v050.1.1.1/MD5.txt) · [SHA256.txt](https://github.com/mirkhalili/fcdl/releases/download/v050.1.1.1/SHA256.txt) |
+| نصب‌کنندهٔ آخرین انتشار پایدار | [دانلود JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Setup.exe) |
+| وب‌سایت و پنل آخرین انتشار پایدار | [بستهٔ سایت (ZIP)](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-website-updated.zip) |
 | ابزار صدور لایسنس | [License Issuer برای ویندوز](https://github.com/mirkhalili/fcdl/releases/latest/download/Jacquard-LicenseIssuer.exe) |
-| لوگوی نهایی برنامه | [PNG شفاف با وضوح اصلی](https://github.com/mirkhalili/fcdl/releases/latest/download/sam-emblem-high-resolution.png) |
-| پیش‌نمایش WPF-UI و استودیوی برداری | [صفحهٔ انتشار v045.0.1.1-a5](https://github.com/mirkhalili/fcdl/releases/tag/v045.0.1.1-a5) · [دانلود مستقیم نصب‌کننده](https://github.com/mirkhalili/fcdl/releases/download/v045.0.1.1-a5/JacquardStudio-Setup.exe) |
+| نشان Jacquard Studio | [PNG آخرین انتشار پایدار](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Mark.png) · [SVG منبع](src/JacquardStudio/Assets/Studio/jacquard-mark.svg) |
 
-برای دریافت همهٔ فایل‌ها و نسخه‌های پیشین، به صفحهٔ [Releases](https://github.com/mirkhalili/fcdl/releases) بروید. آرشیو کد منبع نیز در هر انتشار GitHub موجود است. نصب‌کنندهٔ برنامه و ابزار لایسنس فقط پس از موفقیت ساخت و آزمون خودکار منتشر می‌شوند؛ انتشار وب‌سایت هنوز نیازمند تنظیم هاست و کلیدهای خصوصی خودتان است.
+برای دریافت همهٔ فایل‌ها و نسخه‌های پیشین، به صفحهٔ [Releases](https://github.com/mirkhalili/fcdl/releases) بروید. آرشیو کد منبع نیز در هر انتشار GitHub موجود است. فایل وب‌سایت روی هاست جداگانه مستقر می‌شود و نیازمند پیکربندی کلیدهای خصوصی همان هاست است.
 
 این پروژه برای طراحی یک نرم‌افزار دسکتاپ ویندوزی با رابط کاربری حرفه‌ای، فارسی و انگلیسی آغاز شده است. هدف نهایی آن، فراهم‌کردن مسیر تبدیل دوطرفه بین تصاویر **TIFF / BMP** و فایل‌های مورد استفاده کنترلرهای ژاکارد، همراه با بررسی تنظیمات، پیش‌نمایش و گزارش تبدیل است.
 
-> **آخرین انتشار پایدار: [`044.0.0.0-a4`](https://github.com/mirkhalili/fcdl/releases/tag/v044.0.0.0-a4) (آزمایشی).** پیش‌نمایش WPF-UI نسخهٔ [`045.0.1.1-a5`](https://github.com/mirkhalili/fcdl/releases/tag/v045.0.1.1-a5) شامل استودیوی طراحی برداری با پشتیبانی محدود SVG، منحنی سه‌مرحله‌ای و تبدیل خط به بزیهٔ قابل‌ویرایش، کارت‌های مربعی و پنجره‌های تنظیمات بازطراحی‌شده است. ساخت Windows، آزمون Smoke و آزمون نصب/ارتقای نصب‌کننده در CI موفق شدند. هیچ‌یک از این نسخه‌ها برای سازگاری صنعتی تأیید نشده‌اند و انتشار وب‌سایت روی هاست همچنان جداگانه انجام می‌شود. شرح تغییرات و محدودیت‌ها در [یادداشت تغییرات فضای کار و سایت](Docs/WORKSPACE-SITE-UPDATE.md) آمده است.
+> **بهبودهای نسخهٔ ۵۰:** پنل‌های کتابخانه و بازرس هرکدام مستقل از نوار کناری پنهان و دوباره باز می‌شوند. هر اتصال در دو سر، سوکت رنگیِ مرئی دارد؛ خط تا لبهٔ سوکت و پیکان تا ورودی مقصد می‌رسد، مسیرهای معکوس/عمودی و مسیرهای دورزنندهٔ نودهای مسدودکننده مرتب نگه داشته می‌شوند. تجربهٔ هوش مصنوعی فقط به FCC محلی محدود است؛ تنظیم/ارسال مستقیم به ارائه‌دهندهٔ تصویری حذف شده و گرهٔ قدیمی فقط برای بازکردن نتیجهٔ ذخیره‌شدهٔ پروژه‌های قبلی باقی مانده است. ارسال تصویر به FCC نیازمند تأیید جداگانه است و خروجی آن پیشنهاد متنی است، نه فایل ماشین یا تأیید صنعتی. [صفحهٔ انتشار `v050.1.1.1`](https://github.com/mirkhalili/fcdl/releases/tag/v050.1.1.1) و [نصب‌کنندهٔ همین نسخه](https://github.com/mirkhalili/fcdl/releases/download/v050.1.1.1/JacquardStudio-Setup.exe) را ببینید. هیچ نسخه یا خروجی‌ای برای سازگاری صنعتی تأیید نشده و استقرار وب‌سایت روی هاست جداگانه انجام می‌شود؛ جزئیات در [یادداشت انتشار و فضای کار](Docs/WORKSPACE-SITE-UPDATE.md) آمده است.
 
 ## مسئله‌ای که حل می‌کنیم
 
@@ -104,13 +104,13 @@ JC4، JC5 و JC6 نام کنترلر هستند و لزوماً پسوند فا�
 
 ## راه‌اندازی و مشارکت
 
-کد و دستور ساخت در [مستند مرحله اول](Docs/09-stage-01.md) و بخشی از قابلیت‌های محیط ماژولی در [یادداشت مرحله ۳۱](Docs/39-stage-31.md) آمده‌اند. نصب‌کنندهٔ ویندوز نسخهٔ `044.0.0.0-a4` پس از موفقیت ساخت، آزمون Smoke و بررسی ارتقای نصب، در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases/tag/v044.0.0.0-a4) منتشر شده است؛ آرشیو workflow نیز در بخش Actions در دسترس می‌ماند. برای تبدیل صنعتی هنوز نباید از این نسخه استفاده شود. مجوز پروژه هنوز تعیین نشده است.
+کد و دستور ساخت در [مستند مرحله اول](Docs/09-stage-01.md) و بخشی از قابلیت‌های محیط ماژولی در [یادداشت مرحله ۳۱](Docs/39-stage-31.md) آمده‌اند. نگارش این شاخه `v050.1.1.1` است؛ [صفحهٔ انتشار](https://github.com/mirkhalili/fcdl/releases/tag/v050.1.1.1) و [نصب‌کنندهٔ مستقیم](https://github.com/mirkhalili/fcdl/releases/download/v050.1.1.1/JacquardStudio-Setup.exe) پس از موفقیت Windows build، Smoke و آزمون نصب/ارتقا منتشر می‌شوند. هیچ خروجی‌ای برای تولید صنعتی تأیید نشده است. مجوز پروژه هنوز تعیین نشده است.
 
 برای انتخاب اولین مسیر صنعتی، به **مدل دقیق کنترلر و نسخه آن** و در صورت امکان **فایل تصویر و فایل ماشین متناظر که قبلاً روی همان دستگاه پذیرفته شده است** نیاز داریم. نمونه‌های محرمانه بدون اجازه در مخزن قرار نمی‌گیرند.
 
-### نسخهٔ کاری و آخرین انتشار
+### نسخهٔ کاری
 
-نسخهٔ کاری فعلی در `version.txt` برابر `045.0.1.1-a5` است و پیش‌انتشار WPF-UI آن در [صفحهٔ انتشار GitHub](https://github.com/mirkhalili/fcdl/releases/tag/v045.0.1.1-a5) قرار دارد. ساخت Windows، آزمون Smoke، انتشار self-contained و آزمون نصب/ارتقای نصب‌کننده در CI موفق شدند. این نسخه آزمایشی است و برای تولید صنعتی تأیید نشده است؛ آخرین انتشار پایدار همچنان [`044.0.0.0-a4`](https://github.com/mirkhalili/fcdl/releases/tag/v044.0.0.0-a4) است.
+نگارش این شاخه `050.1.1.1` در `version.txt` ثبت شده است؛ صفر ابتدای RSN برای قالب سه‌رقمی QAVNS است و نسخهٔ عددی فایل‌های ویندوز `50.1.1.1` است. صفحهٔ [انتشار v050](https://github.com/mirkhalili/fcdl/releases/tag/v050.1.1.1) و دارایی‌هایش مرجع نسخهٔ موردنظر هستند.
 
 ### یادداشت‌های پیش‌نمایش تاریخی
 

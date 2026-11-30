@@ -11,10 +11,14 @@ public sealed class SettingsWindow : Window
 
     public SettingsWindow(UserPreferences initial, IEnumerable<(ModuleKind Kind, string Name)> types)
     {
+        bool accepted = false;
         Result = new UserPreferences
         {
             Theme = initial.Theme,
             HiddenModules = initial.HiddenModules.ToList(),
+            FavoriteModules = initial.FavoriteModules.ToList(),
+            AiAdvisorEndpoint = initial.AiAdvisorEndpoint,
+            AiAdvisorModel = initial.AiAdvisorModel,
             TelemetryEnabled = initial.TelemetryEnabled,
             SiteLicenseCheckEnabled = initial.SiteLicenseCheckEnabled,
             SiteLicenseCheckPrompted = initial.SiteLicenseCheckPrompted,
@@ -82,19 +86,28 @@ public sealed class SettingsWindow : Window
             tabs.Items.Add(new TabItem { Header = title, Content = scroll, Padding = new Thickness(12, 6, 12, 6) });
         }
 
-        var appearancePage = Page("ظاهر برنامه", "تم دلخواه را انتخاب کنید؛ انتخاب شما در اجراهای بعدی نیز حفظ می‌شود.");
-        var names = new[] { "تیره", "روشن", "آرام — سبز مریم‌گلی", "اقیانوس" };
-        var keys = new[] { "dark", "light", "calm", "ocean" };
+        var appearancePage = Page("ظاهر برنامه", "Vazir و آبی کبالت ظاهر پیش‌فرض نسخهٔ ۴۷ هستند؛ تم‌های پیشین نیز برای پروژه‌های قدیمی حفظ شده‌اند.");
+        var names = ThemeManager.AvailableThemes.Select(item=>item.Name).ToArray();
+        var keys = ThemeManager.AvailableThemes.Select(item=>item.Id).ToArray();
         var theme = new ComboBox
         {
+            Name = "ThemeSelection",
             ItemsSource = names,
             SelectedIndex = Math.Max(0, Array.IndexOf(keys, initial.Theme)),
             MinWidth = 250,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = new Thickness(0, 4, 0, 2),
+            IsEnabled = true,
+            ToolTip = "انتخاب ظاهر Vazir یا یکی از تم‌های پیشین برنامه.",
         };
-        appearancePage.Children.Add(Section("تم و رنگ‌بندی", "تغییر تم روی پنجره‌ها و فضای گراف اعمال می‌شود.", theme));
-        appearancePage.Children.Add(Section("زبان", "زبان محیط ماژولی در این نسخه فارسی است؛ ترجمهٔ کامل انگلیسی هنوز آماده نیست.", new TextBlock { Text = "فارسی", FontWeight = FontWeights.SemiBold }));
+        appearancePage.Children.Add(Section("تم و رنگ‌ها", "تم Vazir با قلم فارسی و رنگ کبالت، تم پیش‌فرض است. انتخاب تم فقط ظاهر را عوض می‌کند و محتوای پروژه را دست‌کاری نمی‌کند.", theme));
+        appearancePage.Children.Add(Section("زبان", "زبان محیط ماژولی فارسی است؛ نام فایل‌ها و شناسه‌های فنی مطابق قالب خود باقی می‌مانند.", new TextBlock { Text = "فارسی", FontWeight = FontWeights.SemiBold }));
+        theme.SelectionChanged += (_, _) =>
+        {
+            if (theme.SelectedIndex >= 0 && theme.SelectedIndex < keys.Length)
+                ThemeManager.Apply(keys[theme.SelectedIndex], false);
+        };
+        Closed += (_, _) => { if (!accepted) ThemeManager.Apply(initial.Theme, false); };
         AddTab("ظاهر", appearancePage);
 
         var modulesPage = Page("مدیریت ماژول‌ها", "ماژول غیرفعال از فهرست افزودن پنهان می‌شود؛ ماژول‌های موجود در پروژه حذف یا متوقف نمی‌شوند.");
@@ -248,6 +261,7 @@ public sealed class SettingsWindow : Window
                 Result.Theme = keys[theme.SelectedIndex];
                 Result.HiddenModules = checks.Where(x => x.Value.IsChecked != true).Select(x => x.Key.ToString()).ToList();
                 Result.Save();
+                accepted = true;
                 DialogResult = true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)

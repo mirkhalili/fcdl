@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>JacquardStudio</AssemblyName>
-    <Version>45.0.1.1</Version>
-    <AssemblyVersion>45.0.1.1</AssemblyVersion>
-    <FileVersion>45.0.1.1</FileVersion>
+    <Version>50.1.1.1</Version>
+    <AssemblyVersion>50.1.1.1</AssemblyVersion>
+    <FileVersion>50.1.1.1</FileVersion>
     <InformationalVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../version.txt').Trim())</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Jacquard Studio</Product>
@@ -32,11 +32,12 @@
     <Content Include="Assets/SkiaSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets/PDFium-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets/HelixToolkit-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../Docs/THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Resource Include="Assets/Fonts/*.ttf" />
     <Resource Include="Assets/app.ico" />
-    <Resource Include="Assets/sam-emblem.png" />
+    <Resource Include="Assets/Studio/jacquard-mark.png" />
     <Resource Include="Assets/Brands/*" />
-    <Resource Include="Assets/UserIcons/*.jpg" />
+    <Resource Include="Assets/Studio/*.json" />
     <Resource Include="Help.fa.txt" />
     <Content Include="Assets/Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

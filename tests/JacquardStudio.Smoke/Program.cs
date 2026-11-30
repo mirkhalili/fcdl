@@ -1,5 +1,7 @@
 using System.IO;
 using System.IO.Compression;
+using System.Text.Json;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using JacquardStudio;
@@ -184,6 +186,22 @@ internal static class Program
             Check(roundTripSvg.Layers.Count == 2 && roundTripSvg.Layers[0].Objects.Count == editableSvg.Layers[0].Objects.Count && !roundTripSvg.Layers[1].Visible, "SVG editable object and layer roundtrip");
             var svgRaster = editableSvg.Render(64, 48);
             Check(svgRaster.PixelWidth == 64 && svgRaster.PixelHeight == 48, "SVG vector renderer supports explicit output dimensions");
+            const string crispSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect x=\"2\" y=\"1\" width=\"3\" height=\"5\" fill=\"#000000\" stroke=\"none\"/></svg>";
+            var crispPixels = new byte[8 * 8 * 4]; VectorDesignDocument.FromSvg(crispSvg).Render().CopyPixels(crispPixels, 8 * 4, 0);
+            Check(Enumerable.Range(0, 8 * 8).All(i => crispPixels[i * 4 + 3] == 255 && (crispPixels[i * 4] is 0 or 255) && (crispPixels[i * 4 + 1] is 0 or 255) && (crispPixels[i * 4 + 2] is 0 or 255)), "vector-to-pixel transfer disables antialiasing and emits crisp hard-edge pixels");
+            var freehandSamples = Enumerable.Range(0, 241).Select(i => new System.Windows.Point(i, 64 + 14 * Math.Sin(i * Math.PI * 4 / 240) + 1.25 * Math.Sin(i * .81))).ToArray();
+            var fittedPath = BezierCurveFitter.Fit(freehandSamples, 1.5);
+            var tightFit = BezierCurveFitter.Fit(freehandSamples, .75);
+            var looseFit = BezierCurveFitter.Fit(freehandSamples, 4);
+            bool editableCubics = fittedPath.Nodes.Count >= 2 && fittedPath.Nodes[0].X == freehandSamples[0].X && fittedPath.Nodes[^1].X == freehandSamples[^1].X;
+            for (int i = 0; i < fittedPath.Nodes.Count - 1; i++) editableCubics &= fittedPath.Nodes[i].CurveToNext && fittedPath.Nodes[i].HasOut && fittedPath.Nodes[i + 1].HasIn;
+            double maximumFitError = freehandSamples.Max(sample => DistanceToFittedPath(fittedPath, sample));
+            Check(fittedPath.Nodes.Count < freehandSamples.Length / 3 && tightFit.Nodes.Count >= looseFit.Nodes.Count && editableCubics && maximumFitError <= 2.1, "Schneider/Paper.js curve fitting reduces a wavy freehand line to editable Bézier anchors within tolerance");
+            var fittedDocument = new VectorDesignDocument(256, 128);
+            fittedDocument.CurrentLayer.Objects.Add(new VectorDesignObject { Name = "هموارشده", Fill = "none", Stroke = "#000000", StrokeWidth = 2, Paths = new List<VectorDesignPath> { fittedPath } });
+            fittedDocument.Validate();
+            var fittedRoundTrip = VectorDesignDocument.FromSvg(fittedDocument.ToSvg()).Layers[0].Objects.Single().Paths.Single();
+            Check(fittedRoundTrip.Nodes.Count == fittedPath.Nodes.Count && fittedRoundTrip.Nodes.Take(fittedRoundTrip.Nodes.Count - 1).All(node => node.CurveToNext && node.HasOut), "smart-smooth result remains editable after SVG save/reopen");
             string svgPath = Path.Combine(dir, "editable.svg"); File.WriteAllText(svgPath, svgMarkup, System.Text.Encoding.UTF8);
             var svgInput = ImageLoader.Load(svgPath, 0);
             Check(svgInput.Format == "SVG" && svgInput.PageCount == 1 && svgInput.Vector?.IsSvg == true, "SVG is a vector-preserving image source");
@@ -258,11 +276,27 @@ internal static class Program
             MachineProfile.Save(profilePath,profileSetup,"Bonas"); var loadedProfile=MachineProfile.Load(profilePath);
             Check(loadedProfile.Manufacturer=="Bonas" && loadedProfile.Setup.TotalHooks=="30" && loadedProfile.Setup.DesignStart=="4", "independent machine profile roundtrip");
             Expect<ArgumentException>(()=>MachineProfile.Validate(profileSetup with { DesignStart="30" },"Bonas"));
-            using (var fakeClient=new System.Net.Http.HttpClient(new FakeImageHandler(Convert.ToBase64String(File.ReadAllBytes(pngPath)))))
+            Check(AiDesignAdvisor.ValidateBaseUrl(AiDesignAdvisor.DefaultBaseUrl).AbsolutePath=="/v1","FCC advisor defaults to its documented local v1 API");
+            Check(AiDesignAdvisor.ValidateBaseUrl("http://localhost:8082/v1").IsLoopback,"FCC accepts loopback addresses on the current computer");
+            Expect<ArgumentException>(()=>AiDesignAdvisor.ValidateBaseUrl("http://provider.example/v1"));
+            Expect<ArgumentException>(()=>AiDesignAdvisor.ValidateBaseUrl("https://provider.example/v1"));
+            Expect<ArgumentException>(()=>AiDesignAdvisor.ValidateBaseUrl("https://user@provider.example/v1"));
+            var oldAiPreferences=JsonSerializer.Deserialize<UserPreferences>("{\"AiImageEndpoint\":\"https://obsolete.invalid/v1/images\",\"AiImageModel\":\"legacy-image-model\"}")!;
+            Check(oldAiPreferences.AiAdvisorEndpoint==AiDesignAdvisor.DefaultBaseUrl && !typeof(UserPreferences).GetProperties().Any(property=>property.Name is "AiImageEndpoint" or "AiImageModel"),"legacy image-provider preferences are ignored and the FCC-only preferences have no image-provider settings");
+            var advisorHandler=new FakeAiAdvisorHandler();
+            using(var advisorClient=new System.Net.Http.HttpClient(advisorHandler))
             {
-                var aiPng=AiImageEdit.GenerateAsync(b.Image,"make it blue","test-key",fakeClient).GetAwaiter().GetResult();
-                Check(!string.IsNullOrEmpty(aiPng), "AI edit uses injected HTTP handler and returns a decoded image without a real service");
+                var models=AiDesignAdvisor.ListModelsAsync(AiDesignAdvisor.DefaultBaseUrl,"local-test-key",advisorClient).GetAwaiter().GetResult();
+                Check(models.SequenceEqual(new[]{"local/vision-model","local/text-model"}) && advisorHandler.LastRequestUri?.AbsolutePath=="/v1/models","FCC model discovery uses its local models endpoint");
+                var advice=AiDesignAdvisor.SuggestAsync(b.Image,"local/vision-model",AiDesignAdvisor.DefaultBaseUrl,"local-test-key",advisorClient).GetAwaiter().GetResult();
+                Check(advice.Contains("پیشنهاد",StringComparison.Ordinal) && advisorHandler.LastRequestUri?.AbsolutePath=="/v1/chat/completions" && advisorHandler.LastAuthorization=="Bearer local-test-key" && advisorHandler.LastBody?.Contains("data:image/png;base64,",StringComparison.Ordinal)==true && advisorHandler.LastBody.Contains("local/vision-model",StringComparison.Ordinal),"FCC advisor sends a bounded image prompt using its local chat-completions endpoint");
             }
+            var advisorGraph=new ModuleGraph();var advisorSource=advisorGraph.Add(ModuleKind.Load,0,0);advisorSource.ImagePng=ModuleExecutor.EmbedImage(b.Image);
+            var advisorNode=advisorGraph.Add(ModuleKind.AiAdvisor,310,0);advisorNode.AiAdvice="پیشنهاد نمونه برای بازبینی";advisorNode.AiAdviceInputHash=ModuleExecutor.ImageFingerprint(b.Image);
+            var advisorReport=advisorGraph.Add(ModuleKind.Report,620,0);advisorGraph.Connect(advisorSource.Id,advisorNode.Id,"image");advisorGraph.Connect(advisorNode.Id,advisorReport.Id,"report");
+            var advisorResult=ModuleExecutor.Run(advisorGraph,advisorReport.Id)[advisorReport.Id];
+            Check(advisorResult.ReportItems?.Single().Value.DesignFields?.Single().Text=="پیشنهاد نمونه برای بازبینی" && advisorResult.ReportItems.Single().Value.QualityNotes?.Single().Contains("خروجی ماشین")==true,"FCC design advice is saved as a reportable non-machine metadata result");
+            advisorNode.AiAdviceInputHash=new string('0',64);Expect<InvalidOperationException>(()=>ModuleExecutor.Run(advisorGraph,advisorReport.Id));
             var safeMap=MachineComposer.Compose(b.Image,new MachineSetup(LeftWidth:"1",RightWidth:"1",LeftPattern:new WeavePattern(1,1,new byte[]{0}),RightPattern:new WeavePattern(1,1,new byte[]{255}),AbsoluteLayout:true,TotalHooks:"9",DesignStart:"3"));
             var safeInput=new ModuleValue(ModuleData.Fabric,safeMap.Image,Composition:safeMap); var safeFabric=CompositionView.Fabric(safeMap);
             var sameEdited=ModuleExecutor.ApplyFloatEdit(safeInput,ModuleExecutor.EmbedImage(safeFabric));
@@ -277,7 +311,7 @@ internal static class Program
             Check(System.Text.Encoding.UTF8.GetString(EncryptedProject.Decrypt(encryptedData,"user pass 123"))=="private sample", "encrypted project password roundtrip");
             Check(System.Text.Encoding.UTF8.GetString(EncryptedProject.Decrypt(encryptedData,"Mir@1354@sam"))=="private sample", "explicitly requested shared recovery password roundtrip");
             Expect<InvalidDataException>(()=>EncryptedProject.Decrypt(encryptedData,"incorrect")); var tampered=(byte[])encryptedData.Clone(); tampered[^1]^=1; Expect<InvalidDataException>(()=>EncryptedProject.Decrypt(tampered,"user pass 123")); Expect<InvalidDataException>(()=>EncryptedProject.Decrypt(tampered,"Mir@1354@sam")); var headerTampered=(byte[])encryptedData.Clone();headerTampered[25]^=1;Expect<InvalidDataException>(()=>EncryptedProject.Decrypt(headerTampered,"user pass 123"));
-            var localPrefs=new UserPreferences(); localPrefs.SetPassword("local pass 123"); Check(localPrefs.Verify("local pass 123") && !localPrefs.Verify("wrong"), "local startup password uses a salted verifier");
+            var localPrefs=new UserPreferences(); Check(localPrefs.Theme==ThemeManager.ThemeId && ThemeManager.AvailableThemes.Select(theme=>theme.Id).SequenceEqual(new[]{"jacquard","dark","light","calm","ocean"}) && localPrefs.AiAdvisorEndpoint==AiDesignAdvisor.DefaultBaseUrl, "new preferences default to Vazir, retain four selectable palettes, and use local FCC"); localPrefs.SetPassword("local pass 123"); Check(localPrefs.Verify("local pass 123") && !localPrefs.Verify("wrong"), "local startup password uses a salted verifier");
             var checkedBinary=GraphChecks.Threshold(b.Image,128,false); Check(DesignAnalysis.ReadBinary(checkedBinary).SequenceEqual(pixels), "threshold conversion preserves binary input");
             var flippedBinary=GraphChecks.Threshold(b.Image,128,true); Check(DesignAnalysis.ReadBinary(flippedBinary).SequenceEqual(pixels.Select(x=>(byte)(255-x))), "threshold conversion supports inversion");
             var imageDiff=GraphChecks.Compare(checkedBinary,flippedBinary); Check(imageDiff.changed==pixels.Length, "comparison counts changed pixels");
@@ -521,7 +555,7 @@ internal static class Program
             var secondReport=graph.Add(ModuleKind.Report,750,400); graph.Connect(reportNode.Id,secondReport.Id,"report"); Expect<ArgumentException>(()=>graph.Connect(secondReport.Id,reportNode.Id,"report")); graph.Remove(secondReport.Id);
             var capacity=new ModuleGraph(); var capacityReport=capacity.Add(ModuleKind.Report,0,0); for(int i=0;i<16;i++) capacity.Connect(capacity.Add(ModuleKind.Load,0,0).Id,capacityReport.Id,"report"); Expect<ArgumentException>(()=>capacity.Connect(capacity.Add(ModuleKind.Load,0,0).Id,capacityReport.Id,"report")); Check(capacity.Edges.Count==16, "report input is capped without partial connection");
             var previousWires=graph.Edges.ToArray(); var oldCoords=graph.Nodes.Select(n=>(n.X,n.Y)).ToArray(); Expect<ArgumentException>(()=>graph.Arrange(0,1)); Check(graph.Nodes.Select(n=>(n.X,n.Y)).SequenceEqual(oldCoords), "invalid layout is atomic"); graph.Arrange(1,1); Check(graph.Nodes.Select(n=>(n.X,n.Y)).Distinct().Count()==graph.Nodes.Count, "layout expands columns for insufficient capacity");
-            graph.Arrange(5,4); Check(graph.Edges.SequenceEqual(previousWires) && graph.Nodes[1].X==330 && graph.Nodes[4].Y==260, "grid layout positions nodes without changing connections");
+            graph.Arrange(5,4); Check(graph.Edges.SequenceEqual(previousWires) && graph.Nodes[1].X==390 && graph.Nodes[4].Y==250, "grid layout positions nodes without changing connections");
             string graphSam=Path.Combine(dir,"graph.sam"); ModuleProjectFile.Save(graphSam,graph); var loadedSam=ModuleProjectFile.Load(graphSam); Check(ModuleProjectFile.IsGraph(graphSam) && loadedSam.Nodes.Single(n=>n.Id==cropNode.Id).Crop==cropNode.Crop && ModuleExecutor.Run(loadedSam,reportNode.Id)[reportNode.Id].ReportItems!.Count==4, "SAM graph persists crop, repeat and multiple report links");
             loadedSam.Nodes.Single(n=>n.Id==graphResize.Id).Width=2; Expect<InvalidOperationException>(()=>ModuleExecutor.Run(loadedSam,reportNode.Id));
             graphRestored.Disconnect(graphApply.Id,"weaves"); Expect<InvalidOperationException>(()=>ModuleExecutor.Run(graphRestored,graphMachine.Id));
@@ -927,12 +961,24 @@ internal static class Program
             Check(pure.Width == 3 && pure.Height == 2 && pure.Values.SequenceEqual(pixels), "binary pattern");
             File.Delete(bmpPath); // decoder must not retain a file handle
             var app = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; typeof(App).GetField("SuppressStartupForComponentTests",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.SetValue(app,true); app.InitializeComponent();
-            var artworkKinds=new[]{ModuleKind.ExportData,ModuleKind.BinaryLoad,ModuleKind.SeamCheck,ModuleKind.Load,ModuleKind.VectorLoad,ModuleKind.MachineDefinition,ModuleKind.Crop,ModuleKind.Repeat,ModuleKind.Resize,ModuleKind.Weaves,ModuleKind.ApplyWeaves,ModuleKind.AutoWeaves,ModuleKind.Tension,ModuleKind.Weft,ModuleKind.MatchPalette,ModuleKind.BlankDesign};
-            foreach(var iconKind in artworkKinds) { var imageIcon=ModuleIcons.Create(iconKind,30) as System.Windows.Controls.Image; Check(ModuleIcons.ResourceName(iconKind)==iconKind.ToString() && imageIcon?.Source is BitmapSource iconBitmap && iconBitmap.PixelWidth>0 && iconBitmap.PixelHeight>0 && imageIcon.Stretch==Stretch.Uniform,"user icon loads " + iconKind); }
-            foreach(var iconKind in Enum.GetValues<ModuleKind>().Except(artworkKinds))Check(ModuleIcons.ResourceName(iconKind) is null && ModuleIcons.Create(iconKind,24) is System.Windows.Controls.Grid,"vector icon fallback " + iconKind);
-            foreach(var artwork in new[]{"Settings","YarnDefinition","MergeDesign","ImageToWeave"})Check(ModuleIcons.CreateResourceImage(artwork,24)?.Source is BitmapSource bitmap && bitmap.PixelWidth>0 && bitmap.PixelHeight>0,"extra icon resource loads " + artwork);
-            Check(ModuleIcons.CreateResourceImage("missing-resource-for-test",24) is null && ModuleIcons.Create(ModuleKind.Load,24,(_,size)=>ModuleIcons.CreateResourceImage("missing-resource-for-test",size)) is System.Windows.Controls.Grid,"missing icon resource falls back to vector");
+            var moduleIconKinds=Enum.GetValues<ModuleKind>();
+            foreach(var iconKind in moduleIconKinds)
+            {
+                var icon=ModuleIcons.Create(iconKind,30) as System.Windows.Shapes.Path;
+                Check(StudioIconCatalog.HasGlyph(iconKind) && ModuleIcons.ResourceName(iconKind)==StudioIconCatalog.ModuleSlug(iconKind) && icon?.Data is Geometry geometry && geometry.Bounds.Width>0 && icon.StrokeThickness>0,"supplied Vazir module glyph renders " + iconKind);
+            }
+            foreach(var glyph in new[]{"Settings","YarnDefinition","MergeDesign","ImageToWeave"})Check(ModuleIcons.CreateResourceImage(glyph,24)?.Source is BitmapSource bitmap && bitmap.PixelWidth>0 && bitmap.PixelHeight>0,"legacy tool names resolve to supplied SVG glyphs: " + glyph);
+            using(var toolManifest=System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/JacquardStudio;component/Assets/Studio/tools-icons.json"))!.Stream)
+            using(var toolDocument=JsonDocument.Parse(toolManifest))
+            foreach(var glyph in toolDocument.RootElement.EnumerateObject())
+            {
+                var vector=StudioIconCatalog.CreateTool(glyph.Name,24);
+                var raster=ModuleIcons.CreateResourceImage(glyph.Name,24)?.Source as BitmapSource;
+                Check(vector.Data is Geometry toolGeometry && toolGeometry.Bounds.Width>0 && raster is {PixelWidth:24,PixelHeight:24},"supplied Vazir toolbar glyph renders as vector and raster: " + glyph.Name);
+            }
+            Check(ModuleIcons.CreateResourceImage("missing-resource-for-test",24) is null && ModuleIcons.Create(ModuleKind.Load,24,(_,size)=>ModuleIcons.CreateResourceImage("missing-resource-for-test",size)) is System.Windows.Shapes.Path,"unknown artwork always falls back to the new vector catalog");
             var activationUi=new ActivationWindow(new UserPreferences());var activationFlags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            Check(activationUi.Content is System.Windows.Controls.Grid activationRoot && activationRoot.RowDefinitions.Count==3 && activationRoot.Children.Count==3 && activationRoot.Children.OfType<System.Windows.Controls.ScrollViewer>().SingleOrDefault()?.Content is System.Windows.Controls.StackPanel activationCards && activationCards.Children.Count>=6,"activation dialog mounts its scrollable form, status and footer instead of opening as a blank window");
             var licenseConsent=(System.Windows.Controls.CheckBox)typeof(ActivationWindow).GetField("licenseConsent",activationFlags)!.GetValue(activationUi)!;var telemetryConsent=(System.Windows.Controls.CheckBox)typeof(ActivationWindow).GetField("telemetryConsent",activationFlags)!.GetValue(activationUi)!;var registrationConsent=(System.Windows.Controls.CheckBox)typeof(ActivationWindow).GetField("registrationConsent",activationFlags)!.GetValue(activationUi)!;
             Check(licenseConsent.IsChecked==false && telemetryConsent.IsChecked==false && registrationConsent.IsChecked==false,"license lookup, full reporting, and online registration each start with separate consent");
             var licenseConsentMethod=typeof(ActivationWindow).GetMethod("LicenseCheckConsent",activationFlags)!;
@@ -982,22 +1028,24 @@ internal static class Program
             var settingsTabs=(System.Windows.Controls.TabControl)((System.Windows.Controls.DockPanel)settingsWindow.Content).Children.OfType<System.Windows.Controls.TabControl>().Single();
             var settingsModulePage=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)((System.Windows.Controls.TabItem)settingsTabs.Items[1]).Content).Content;
             Check(settingsTabs.Items.Count==3 && settingsTabs.Items.OfType<System.Windows.Controls.TabItem>().Select(tab=>tab.Header?.ToString()).SequenceEqual(new[]{"ظاهر","ماژول‌ها","امنیت و مجوز"}) && settingsModulePage.Children.OfType<System.Windows.Controls.Border>().Any(),"settings dialog groups appearance, module visibility, and security in scrollable tabs");
+            var settingsAppearancePage=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)((System.Windows.Controls.TabItem)settingsTabs.Items[0]).Content).Content;
+            var settingsThemeSelector=settingsAppearancePage.Children.OfType<System.Windows.Controls.Border>().SelectMany(card=>((System.Windows.Controls.StackPanel)card.Child).Children.OfType<System.Windows.Controls.ComboBox>()).Single();
+            Check(settingsThemeSelector.Name=="ThemeSelection" && settingsThemeSelector.ItemsSource is string[] themeNames && themeNames.SequenceEqual(new[]{"ژاکارد — آبی کبالت","تیره — مسی","روشن — سبز","آرام — سبز مریم‌گلی","اقیانوس"}) && settingsThemeSelector.SelectedIndex==0 && settingsThemeSelector.IsEnabled,"settings default to Jacquard Vazir and make the retained palettes selectable");
             var settingsSecurityPage=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)((System.Windows.Controls.TabItem)settingsTabs.Items[2]).Content).Content;var reportCard=(System.Windows.Controls.Border)settingsSecurityPage.Children.OfType<System.Windows.Controls.Border>().Last();var reportContent=(System.Windows.Controls.StackPanel)((System.Windows.Controls.StackPanel)reportCard.Child).Children.OfType<System.Windows.Controls.StackPanel>().Single();
             Check(reportContent.Children.OfType<System.Windows.Controls.CheckBox>().Single().IsChecked==true && settingsWindow.Result.TelemetryEnabled && !ReferenceEquals(settingsWindow.Result.HiddenModules,settingsSource.HiddenModules),"settings exposes the persisted full-report consent as an independent preference");settingsWindow.Close();
-            var moduleWindow = new ModuleWindow(); Check(((System.Windows.Controls.Button)moduleWindow.FindName("SettingsRailButton")).Content is System.Windows.Controls.Image,"settings rail button uses the supplied icon"); Check(moduleWindow.FindName("SnackbarPresenter") is Wpf.Ui.Controls.SnackbarPresenter,"module workspace registers a WPF-UI snackbar presenter"); var moduleFlags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var moduleWindow = new ModuleWindow(); Check(((System.Windows.Controls.Button)moduleWindow.FindName("SettingsRailButton")).Content is System.Windows.Shapes.Path,"settings rail button uses the supplied Vazir SVG glyph"); Check(moduleWindow.FindName("SnackbarPresenter") is Wpf.Ui.Controls.SnackbarPresenter,"module workspace registers a WPF-UI snackbar presenter"); var moduleFlags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var inspectorPanel=(System.Windows.Controls.ContentControl)moduleWindow.FindName("InspectorHost");var inspectorScroll=(System.Windows.Controls.ScrollViewer)moduleWindow.FindName("InspectorScrollHost");
-            Check(inspectorPanel.Visibility==System.Windows.Visibility.Collapsed && ReferenceEquals(inspectorPanel.Content,inspectorScroll) && inspectorScroll.Content is System.Windows.Controls.StackPanel,"module settings remain in a hidden parking host until opened as a dialog");
+            var inspectorFrame=(System.Windows.Controls.Border)moduleWindow.FindName("InspectorPanel");
+            Check(inspectorPanel.Visibility==System.Windows.Visibility.Visible && ReferenceEquals(inspectorPanel.Content,inspectorScroll) && inspectorScroll.Content is System.Windows.Controls.StackPanel && inspectorFrame.Visibility==System.Windows.Visibility.Visible,"selected-module settings are docked in the live right inspector panel");
             var workspaceLayout=(System.Windows.Controls.Grid)moduleWindow.FindName("WorkspaceMain");
             var workspaceColumns=(System.Windows.Controls.Grid)moduleWindow.FindName("WorkspaceColumns");
             var navigationRail=(System.Windows.Controls.Border)moduleWindow.FindName("NavigationRail");
-            var railActionGroups=(System.Windows.Controls.StackPanel)moduleWindow.FindName("RailActionGroups");
-            var railButtons=railActionGroups.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().SelectMany(group=>group.Children.Cast<System.Windows.UIElement>()).ToArray();
-            var pinnedRailButtons=((System.Windows.Controls.Primitives.UniformGrid)moduleWindow.FindName("PinnedRailActions")).Children;
-            var railProjectActions=(System.Windows.Controls.Primitives.UniformGrid)moduleWindow.FindName("RailProjectActions");
-            Check(navigationRail.Visibility==System.Windows.Visibility.Visible && workspaceLayout.RowDefinitions.Count==0 && workspaceColumns.ColumnDefinitions[0].Width.Value==96 && moduleWindow.FindName("InspectorBorder") is System.Windows.Controls.Border parkedInspector && parkedInspector.Visibility==System.Windows.Visibility.Collapsed,"workspace has a two-column tool rail and no permanently docked inspector row");
-            Check(railProjectActions.Columns==2 && ((System.Windows.Controls.Primitives.UniformGrid)moduleWindow.FindName("PinnedRailActions")).Columns==2 && ((System.Windows.Controls.ScrollViewer)moduleWindow.FindName("NavigationScrollViewer")).VerticalScrollBarVisibility==System.Windows.Controls.ScrollBarVisibility.Hidden && moduleWindow.FindName("NavigationScrollUpButton") is System.Windows.Controls.Button && moduleWindow.FindName("NavigationScrollDownButton") is System.Windows.Controls.Button,"toolbar icons use a two-column layout with hidden scrollbar and step-scroll buttons");
-            Check(moduleWindow.FindName("NodeToolbar") is null && new[]{"NewRailButton","OpenRailButton","SaveRailButton","SaveAsRailButton","FitAllRailButton","AddTextRailButton","AddFrameRailButton","ArrangeRailButton","PresetRailButton","CustomPresetsRailButton","ClearAllRailButton","ZoomInRailButton","ZoomOutRailButton","DeleteRailButton","CheckUpdatesButton","ThemeToggle","RunRailButton"}.All(name=>moduleWindow.FindName(name) is System.Windows.Controls.Button button && railButtons.Contains(button)) && moduleWindow.FindName("AlertAnimations") is System.Windows.Controls.Primitives.ToggleButton alertButton && railButtons.Contains(alertButton) && new[]{"SettingsRailButton","HelpRailButton","AboutRailButton"}.All(name=>moduleWindow.FindName(name) is System.Windows.Controls.Button button && pinnedRailButtons.Contains(button)),"project, stage, and app actions are icon buttons on the left rail, with no upper action toolbar");
-            Check(moduleWindow.GetType().BaseType==typeof(Wpf.Ui.Controls.FluentWindow) && moduleWindow.WindowStyle==System.Windows.WindowStyle.None && moduleWindow.FindName("TitleBar") is System.Windows.Controls.Border && new[]{"MinimizeWindowButton","MaximizeWindowButton","CloseWindowButton"}.All(name=>moduleWindow.FindName(name) is System.Windows.Controls.Button),"module workspace uses the app-themed custom Fluent title bar");
+            var libraryFrame=(System.Windows.Controls.Border)moduleWindow.FindName("LibraryPanel");
+            Check(navigationRail.Visibility==System.Windows.Visibility.Visible && workspaceLayout.RowDefinitions.Count==2 && workspaceColumns.ColumnDefinitions[0].Width.Value==62 && workspaceColumns.ColumnDefinitions[1].Width.Value==300 && workspaceColumns.ColumnDefinitions[3].Width.Value==350 && System.Windows.Controls.Grid.GetColumn(libraryFrame)==1 && System.Windows.Controls.Grid.GetColumn(inspectorFrame)==3,"Vazir workspace docks the module catalog left, dotted canvas center, and inspector right");
+            Check(((System.Windows.Controls.ScrollViewer)moduleWindow.FindName("NavigationScrollViewer")).VerticalScrollBarVisibility==System.Windows.Controls.ScrollBarVisibility.Hidden && moduleWindow.FindName("NavigationScrollUpButton") is System.Windows.Controls.Button && moduleWindow.FindName("NavigationScrollDownButton") is System.Windows.Controls.Button && moduleWindow.FindName("ModuleSearchBox") is System.Windows.Controls.TextBox,"compact SVG command rail and searchable module library retain accessible scrolling controls");
+            var toolNames=new[]{"NewRailButton","OpenRailButton","SaveRailButton","SaveAsRailButton","FitAllRailButton","AddTextRailButton","AddFrameRailButton","ArrangeRailButton","PresetRailButton","CustomPresetsRailButton","ClearAllRailButton","ZoomInRailButton","ZoomOutRailButton","DeleteRailButton","CheckUpdatesButton","RunRailButton","LibraryRailButton","InspectorRailButton","SettingsRailButton","HelpRailButton","AboutRailButton"};
+            Check(moduleWindow.FindName("NodeToolbar") is null && toolNames.All(name=>moduleWindow.FindName(name) is System.Windows.Controls.Button button && button.Content is System.Windows.Shapes.Path) && moduleWindow.FindName("ThemeToggle") is null && moduleWindow.FindName("LegacyWorkspaceButton") is null && moduleWindow.FindName("AlertAnimations") is System.Windows.Controls.Primitives.ToggleButton alertButton && alertButton.Content is System.Windows.Shapes.Path,"toolbar actions use the supplied vector glyphs and the obsolete theme switch is absent");
+            Check(moduleWindow.GetType().BaseType==typeof(Wpf.Ui.Controls.FluentWindow) && moduleWindow.WindowStyle==System.Windows.WindowStyle.None && moduleWindow.FindName("TitleBar") is System.Windows.Controls.Border && new[]{"MinimizeWindowButton","MaximizeWindowButton","CloseWindowButton"}.All(name=>moduleWindow.FindName(name) is System.Windows.Controls.Button),"module workspace uses the custom Fluent title bar");
             var presetRailButton=(System.Windows.Controls.Button)moduleWindow.FindName("CustomPresetsRailButton");Check(System.Windows.Automation.AutomationProperties.GetName(presetRailButton)=="زنجیره‌های سفارشی" && presetRailButton.ToolTip is string presetTooltip && presetTooltip.Contains("ذخیره"),"local custom-chain management is discoverable and named for assistive technology");
             var moduleInspector=(System.Windows.Controls.StackPanel)moduleWindow.FindName("Inspector");
             var moduleSummary=moduleInspector.Children.OfType<System.Windows.Controls.Border>().Single(border=>Equals(border.Tag,"module-summary"));
@@ -1005,10 +1053,20 @@ internal static class Program
             var sourceCard=moduleOptions.Children.OfType<System.Windows.Controls.Border>().Single(border=>Equals(border.Tag,"module-source-card"));
             var sourceActions=(System.Windows.Controls.StackPanel)((System.Windows.Controls.StackPanel)sourceCard.Child).Children.OfType<System.Windows.Controls.StackPanel>().Single();
             var chooseSourceButton=sourceActions.Children.OfType<System.Windows.Controls.Button>().Single();
-            Check(moduleSummary.Child is System.Windows.Controls.Grid && moduleInspector.Children.OfType<System.Windows.Controls.TabControl>().Count()==0 && Equals(chooseSourceButton.Content,"انتخاب فایل و صفحه"),"module editor opens directly on a clear source action instead of an empty overview tab");
+            Check(moduleSummary.Child is System.Windows.Controls.Grid && moduleInspector.Children.OfType<System.Windows.Controls.TabControl>().Count()==0 && Equals(chooseSourceButton.Content,"انتخاب فایل و صفحه"),"inspector opens on a clear source action instead of an empty overview tab");
             var statusMetadata=(System.Windows.Controls.TextBlock)moduleWindow.FindName("StatusMetadata");
             Check(statusMetadata.Text.Contains(AppVersion.Display) && statusMetadata.Text.Contains("10") && statusMetadata.Text.Contains("میرخلیلی"),"status bar shows application version, module count, and software owner");
-            Check(moduleWindow.FindName("InspectorToggleButton") is null && inspectorPanel.Visibility==System.Windows.Visibility.Collapsed,"permanent inspector and collapse toggle are removed from the workspace");
+            Check(moduleWindow.FindName("InspectorRailButton") is System.Windows.Controls.Button && moduleWindow.FindName("LibraryRailButton") is System.Windows.Controls.Button && inspectorPanel.Visibility==System.Windows.Visibility.Visible,"both side panels have accessible rail controls and begin visible");
+            var libraryPanel=(System.Windows.Controls.Border)moduleWindow.FindName("LibraryPanel");var libraryColumn=workspaceColumns.ColumnDefinitions[1];var inspectorColumn=workspaceColumns.ColumnDefinitions[3];
+            var libraryToggle=(System.Windows.Controls.Button)moduleWindow.FindName("LibraryRailButton");var inspectorToggle=(System.Windows.Controls.Button)moduleWindow.FindName("InspectorRailButton");
+            libraryToggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(libraryPanel.Visibility==System.Windows.Visibility.Collapsed && libraryColumn.Width.Value==0,"library panel can be hidden while the workspace remains available");
+            libraryToggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(libraryPanel.Visibility==System.Windows.Visibility.Visible && libraryColumn.Width.Value==300,"hidden module library can be reopened at its normal width");
+            inspectorToggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(inspectorFrame.Visibility==System.Windows.Visibility.Collapsed && inspectorColumn.Width.Value==0,"inspector panel can be hidden independently of the module library");
+            inspectorToggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(inspectorFrame.Visibility==System.Windows.Visibility.Visible && inspectorColumn.Width.Value==350,"hidden inspector can be reopened at its normal width");
             var moduleGraph = (ModuleGraph)typeof(ModuleWindow).GetField("graph",moduleFlags)!.GetValue(moduleWindow)!;
             var sourceNode=moduleGraph.Nodes[0];var savedSourcePng=sourceNode.ImagePng;var savedSourceLabel=sourceNode.Label;int savedSourcePage=sourceNode.SourcePage;
             sourceNode.ImagePng=ModuleExecutor.EmbedImage(inputImage);sourceNode.Label="preview-test.png";sourceNode.SourcePage=0;typeof(ModuleWindow).GetMethod("Inspect",moduleFlags)!.Invoke(moduleWindow,null);
@@ -1023,48 +1081,166 @@ internal static class Program
             Check(groupedModuleTabs.Items.OfType<System.Windows.Controls.TabItem>().Select(tab=>tab.Header?.ToString()).SequenceEqual(new[]{"ابعاد ماشین","سازنده و فایل ماشین"}) && groupedModuleTabs.SelectedItem is System.Windows.Controls.TabItem activeMachinePage && Equals(activeMachinePage.Header,"سازنده و فایل ماشین"),"multi-section module options are grouped into clear tabs and open on the active settings section");
             moduleGraph.Remove(temporaryMachine.Id);selectedModuleField.SetValue(moduleWindow,selectedModuleBefore);typeof(ModuleWindow).GetMethod("Inspect",moduleFlags)!.Invoke(moduleWindow,null);
             static double Brightness(Brush brush) { var c=((SolidColorBrush)brush).Color; return .2126*c.R+.7152*c.G+.0722*c.B; }
-            ThemeManager.Apply(false,false); Check(Brightness((Brush)app.FindResource("PrimaryText")) > Brightness((Brush)app.FindResource("GraphNode")) + 100, "dark theme text contrasts with graph nodes");
-            Check(((SolidColorBrush)app.FindResource("GraphBackground")).Color==Color.FromRgb(0x22,0x22,0x22) && ((SolidColorBrush)app.FindResource("Accent")).Color==Color.FromRgb(0xC9,0xA5,0x8B),"dark theme uses charcoal graph surfaces and a restrained warm highlight");
-            Check(((SolidColorBrush)app.FindResource("SelectionFill")).Color==Color.FromArgb(0x33,0xC9,0xA5,0x8B),"dark selection overlay follows the warm accent");
-            ThemeManager.Apply(true,false); Check(Brightness((Brush)app.FindResource("PrimaryText")) + 100 < Brightness((Brush)app.FindResource("GraphNode")), "light theme text contrasts with graph nodes");
-            Check(((SolidColorBrush)app.FindResource("SelectionFill")).Color==Color.FromArgb(0x33,0x14,0x7F,0x6E),"light selection overlay changes with the active accent");
-            ThemeManager.Apply("calm",false); Check(Brightness((Brush)app.FindResource("PrimaryText")) + 100 < Brightness((Brush)app.FindResource("GraphNode")), "calm theme text contrasts with nodes");
-            ThemeManager.Apply("ocean",false); Check(Brightness((Brush)app.FindResource("PrimaryText")) > Brightness((Brush)app.FindResource("GraphNode")) + 100, "ocean theme text contrasts with nodes"); ThemeManager.Apply(true,false);
-            var themedInput=new System.Windows.Controls.TextBox(); ((System.Windows.Controls.StackPanel)moduleWindow.FindName("Inspector")).Children.Add(themedInput); themedInput.ApplyTemplate(); Check(Brightness(themedInput.Foreground)+100 < Brightness(themedInput.Background), "light themed text input is readable");
-            var themedCombo=new System.Windows.Controls.ComboBox { ItemsSource=new[]{"one", "two"}, SelectedIndex=0 }; ((System.Windows.Controls.StackPanel)moduleWindow.FindName("Inspector")).Children.Add(themedCombo); themedCombo.ApplyTemplate(); Check(themedCombo.Template.FindName("Popup",themedCombo) is System.Windows.Controls.Primitives.Popup, "themed combo retains dropdown popup");
-            ThemeManager.Apply(false,false); Check(Brightness(themedInput.Foreground) > Brightness(themedInput.Background)+100, "existing inputs update on dark theme change");
-            var moduleLibrary = (System.Windows.Controls.Primitives.UniformGrid)moduleWindow.FindName("ModuleLibrary");
+            ThemeManager.Apply("dark",false);
+            var darkAccent=Color.FromRgb(0xC9,0xA5,0x8B);
+            Check(ThemeManager.Current=="dark" && ThemeManager.AvailableThemes.Count==5 && !ThemeManager.IsLight && ((SolidColorBrush)app.FindResource("Accent")).Color==darkAccent && ((SolidColorBrush)app.FindResource("ActionBackground")).Color==darkAccent && ((SolidColorBrush)app.FindResource("GraphGrid")).Color==Color.FromRgb(0x31,0x30,0x2F) && Brightness((Brush)app.FindResource("PrimaryText"))>Brightness((Brush)app.FindResource("GraphNode"))+100,"selectable retained dark theme applies its warm accent and readable dark surfaces");
+            Check(((SolidColorBrush)app.FindResource("GraphBackground")).Color==Color.FromRgb(0x22,0x22,0x22) && ((SolidColorBrush)app.FindResource("GraphSourceImage")).Color==Color.FromRgb(0x3B,0x3B,0x49),"dark graph and source nodes use distinct low-glare surfaces");
+            ThemeManager.Apply(ThemeManager.ThemeId,false);
+            var jacquardIcon=ModuleIcons.Create(ModuleKind.Load,32) as System.Windows.Shapes.Path;
+            Check(jacquardIcon?.Data is Geometry iconGeometry && iconGeometry.Bounds.Width>0 && ModuleIcons.BackgroundColor(ModuleKind.Load) is null && ModuleIcons.CreateResourceVisual("Settings",22) is System.Windows.Shapes.Path && ((System.Windows.Controls.Button)moduleWindow.FindName("SettingsRailButton")).Content is System.Windows.Shapes.Path,"module and toolbar artwork render from the supplied SVG geometry catalog");
+            var themedInput=new System.Windows.Controls.TextBox(); ((System.Windows.Controls.StackPanel)moduleWindow.FindName("Inspector")).Children.Add(themedInput); themedInput.ApplyTemplate(); Check(Brightness(themedInput.Foreground)+100 < Brightness(themedInput.Background), "Vazir text input has readable foreground/background contrast");
+            var themedCombo=new System.Windows.Controls.ComboBox { ItemsSource=new[]{"one", "two"}, SelectedIndex=0 }; ((System.Windows.Controls.StackPanel)moduleWindow.FindName("Inspector")).Children.Add(themedCombo); themedCombo.ApplyTemplate(); Check(themedCombo.Template.FindName("Popup",themedCombo) is System.Windows.Controls.Primitives.Popup, "styled combo retains dropdown popup");
+            var moduleLibrary = (System.Windows.Controls.StackPanel)moduleWindow.FindName("ModuleLibrary");
             var moduleLibraryScroll=(System.Windows.Controls.ScrollViewer)moduleWindow.FindName("ModuleLibraryScroll");
-            var libraryCards=moduleLibrary.Children.OfType<System.Windows.Controls.Border>().ToArray();
-            Check(moduleLibrary.Columns==2 && moduleLibrary.Children.Count==33 && libraryCards.Length==33 && libraryCards.All(card=>Math.Abs(card.Width-card.Height)<.1) && libraryCards.Select(card=>card.Width).Distinct().Count()==1 && moduleGraph.Nodes.Count==10 && moduleGraph.Edges.Count==9 && moduleLibraryScroll.VerticalScrollBarVisibility==System.Windows.Controls.ScrollBarVisibility.Hidden && workspaceColumns.ColumnDefinitions[2].Width.Value==312,"module library uses equal square cards in two columns with a hidden scrollbar and a connected starter graph");
+            var libraryGroups=moduleLibrary.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().ToArray();
+            var libraryCards=libraryGroups.SelectMany(group=>group.Children.OfType<System.Windows.Controls.Border>()).Where(card=>Equals(card.Tag,"module-tile")).ToArray();
+            var groupHeaders=moduleLibrary.Children.OfType<System.Windows.Controls.Button>().ToArray();
+            Check(libraryGroups.Length==5 && libraryGroups.All(group=>group.Columns==2) && groupHeaders.Length==5 && libraryCards.Length==33 && libraryCards.All(card=>Math.Abs(card.Width-card.Height)<.1) && libraryCards.Select(card=>card.Width).Distinct().Count()==1 && libraryCards.All(card=>!((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.AiEdit)) && libraryCards.Count(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.AiAdvisor))==1 && moduleGraph.Nodes.Count==10 && moduleGraph.Edges.Count==9 && moduleLibraryScroll.VerticalScrollBarVisibility==System.Windows.Controls.ScrollBarVisibility.Hidden && workspaceColumns.ColumnDefinitions[1].Width.Value==300 && workspaceColumns.ColumnDefinitions[3].Width.Value==350,"FCC-only two-column module catalog has 33 equal tiles, hides legacy image editing, and retains five collapsible categories and the starter graph");
+            var searchBox=(System.Windows.Controls.TextBox)moduleWindow.FindName("ModuleSearchBox");searchBox.Text="مشاور";
+            Check(moduleLibrary.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().SelectMany(group=>group.Children.OfType<System.Windows.Controls.Border>()).Count()==1,"module search filters the categorized library by Persian name");searchBox.Clear();
+            groupHeaders[0].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(moduleLibrary.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Count()==4,"module category headers collapse their tile groups");
+            moduleLibrary.Children.OfType<System.Windows.Controls.Button>().First().RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(moduleLibrary.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Count()==5,"collapsed module group can be reopened");
+            var aiFavoriteTileBefore=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.AiAdvisor));
+            var favoriteButton=((System.Windows.Controls.Grid)aiFavoriteTileBefore.Child).Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button).Contains("نشان‌شده‌ها",StringComparison.Ordinal));
+            var preferencesField=typeof(ModuleWindow).GetField("preferences",moduleFlags)!;var originalFavoriteSet=((UserPreferences)preferencesField.GetValue(moduleWindow)!).FavoriteModules.ToHashSet(StringComparer.Ordinal);
+            bool initiallyFavorited=originalFavoriteSet.Contains(ModuleKind.AiAdvisor.ToString());
+            favoriteButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(UserPreferences.Load().FavoriteModules.Contains(ModuleKind.AiAdvisor.ToString())!=initiallyFavorited,"module favorite toggle persists the selected FCC advisor state");
+            var favoriteTile=moduleLibrary.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().SelectMany(group=>group.Children.OfType<System.Windows.Controls.Border>()).Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.AiAdvisor));
+            ((System.Windows.Controls.Grid)favoriteTile.Child).Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button).Contains("نشان‌شده‌ها",StringComparison.Ordinal)).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(UserPreferences.Load().FavoriteModules.ToHashSet(StringComparer.Ordinal).SetEquals(originalFavoriteSet),"favorite state can be removed and its prior preferences restored");
             var resizeTile=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.Resize));var resizeSurface=(System.Windows.Controls.Grid)resizeTile.Child;
             resizeSurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>button.Tag is ModuleKind kind && kind==ModuleKind.Resize).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             var addedResize = moduleGraph.Nodes.Last(); Check(moduleGraph.Nodes.Count == 11 && addedResize.Kind == ModuleKind.Resize, "adding a second independent module through a library tile");
-            var firstLibraryTile=(System.Windows.Controls.Border)moduleLibrary.Children[0];var firstLibrarySurface=(System.Windows.Controls.Grid)firstLibraryTile.Child;
-            var aiLibraryTile=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="تنظیم اتصال هوش مصنوعی"));var aiLibrarySurface=(System.Windows.Controls.Grid)aiLibraryTile.Child;
-            var moduleHelp=firstLibrarySurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="راهنمای خروجی تصویر و جدول");
-            var aiConfigure=aiLibrarySurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="تنظیم اتصال هوش مصنوعی");
-            Check(moduleHelp.Parent==firstLibrarySurface && aiConfigure.Parent==aiLibrarySurface && moduleHelp.HorizontalAlignment==System.Windows.HorizontalAlignment.Left && moduleHelp.VerticalAlignment==System.Windows.VerticalAlignment.Top && moduleHelp.Margin.Left>=5 && aiConfigure.HorizontalAlignment==System.Windows.HorizontalAlignment.Right && aiConfigure.VerticalAlignment==System.Windows.VerticalAlignment.Top && aiConfigure.Margin.Right>=5,"help and settings buttons sit inside the visible card frame at opposite upper corners");
+            var firstLibraryTile=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.Load));var firstLibrarySurface=(System.Windows.Controls.Grid)firstLibraryTile.Child;
+            var aiLibraryTile=libraryCards.Single(card=>((System.Windows.Controls.Grid)card.Child).Children.OfType<System.Windows.Controls.Button>().Any(button=>button.Tag is ModuleKind kind && kind==ModuleKind.AiAdvisor));var aiLibrarySurface=(System.Windows.Controls.Grid)aiLibraryTile.Child;
+            var moduleHelp=firstLibrarySurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="راهنمای طرح نقشه‌بیتی");
+            var aiConfigure=aiLibrarySurface.Children.OfType<System.Windows.Controls.Button>().Single(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="تنظیم اتصال FCC");
+            Check(moduleHelp.Parent==firstLibrarySurface && aiConfigure.Parent==aiLibrarySurface && moduleHelp.HorizontalAlignment==System.Windows.HorizontalAlignment.Left && moduleHelp.VerticalAlignment==System.Windows.VerticalAlignment.Top && moduleHelp.Margin.Left>=5 && aiConfigure.HorizontalAlignment==System.Windows.HorizontalAlignment.Right && aiConfigure.VerticalAlignment==System.Windows.VerticalAlignment.Bottom && favoriteButton.VerticalAlignment==System.Windows.VerticalAlignment.Top,"module help, settings, and favorite controls occupy separate accessible corners");
             var nodeLayer = (System.Windows.Controls.Canvas)moduleWindow.FindName("NodeLayer");
-            var startupVisual=new StartupSplashWindow();var splashGrid=(System.Windows.Controls.Grid)startupVisual.Content;var samLabel=splashGrid.Children.OfType<System.Windows.Controls.TextBlock>().Single(t=>t.Text=="SAM");Check(samLabel.Foreground is LinearGradientBrush sheen && sheen.RelativeTransform.HasAnimatedProperties,"startup SAM text uses an animated light sweep");startupVisual.Close();
+            var startupVisual=new StartupSplashWindow();var splashGrid=(System.Windows.Controls.Grid)startupVisual.Content;var splashCard=splashGrid.Children.OfType<System.Windows.Controls.Border>().Single();var splashContent=(System.Windows.Controls.StackPanel)splashCard.Child;var splashLogo=splashContent.Children.OfType<System.Windows.Controls.Image>().Single();Check(splashContent.Children.OfType<System.Windows.Controls.TextBlock>().Any(text=>text.Text=="JACQUARD") && splashContent.Children.OfType<System.Windows.Controls.TextBlock>().Any(text=>text.Text=="STUDIO  /  VAZIR DESIGN") && splashLogo.Source is BitmapSource && startupVisual.Background is SolidColorBrush splashBrush && splashBrush.Color==Color.FromRgb(0xF4,0xF6,0xFA),"startup uses the new cobalt Jacquard mark and light Vazir appearance, not the legacy SAM theme");startupVisual.Close();
             var nodeVisual=(System.Windows.Controls.Border)nodeLayer.Children[0];var visualNode=moduleGraph.Nodes[0];
-            Check(nodeVisual.Width==nodeVisual.Height && nodeVisual.CornerRadius.TopLeft==16 && nodeVisual.Width>100,"module node is a larger rounded card for its enlarged icon");
-            Check(ModuleIcons.BackgroundColor(visualNode.Kind) is { } iconBackground && ((SolidColorBrush)nodeVisual.Background).Color==iconBackground,"module node background matches its icon artwork");
-            Check(moduleWindow.Icon is not null,"workspace window uses the SAM application icon");
-            var watermark=(System.Windows.Controls.Image)moduleWindow.FindName("WorkspaceEmblem");Check(watermark.Source is not null && watermark.Opacity<.1 && !watermark.IsHitTestVisible,"transparent emblem does not intercept the workspace");
+            var nodeShapes=(Dictionary<Guid,System.Windows.Shapes.Shape>)typeof(ModuleWindow).GetField("nodeShapes",moduleFlags)!.GetValue(moduleWindow)!;
+            var sourceShape=nodeShapes[visualNode.Id];
+            var sourceVisualGrid=(System.Windows.Controls.Grid)nodeVisual.Child;var sourceContent=(System.Windows.Controls.Grid)sourceVisualGrid.Children[0];var sourceGlyphWell=sourceContent.Children.OfType<System.Windows.Controls.Grid>().Single();var sourceIcon=sourceGlyphWell.Children.OfType<System.Windows.Shapes.Path>().Single();
+            Check(nodeVisual.Width==258 && nodeVisual.Height==124 && sourceShape is System.Windows.Shapes.Ellipse && Math.Abs(sourceShape.Width-60.8)<.01 && Math.Abs(sourceShape.Height-60.8)<.01 && Math.Abs(sourceIcon.Width-31.2)<.01 && Math.Abs(sourceIcon.Height-31.2)<.01,"node geometry and SVG icon are exactly 20 percent smaller while the card layout stays compact");
+            var wireLayer=(System.Windows.Controls.Canvas)moduleWindow.FindName("WireLayer");var graphCanvasForWires=(System.Windows.Controls.Canvas)moduleWindow.FindName("GraphCanvas");
+            System.Windows.Shapes.Path[] VisibleWires()=>wireLayer.Children.OfType<System.Windows.Shapes.Path>().Where(path=>path.StrokeThickness==2.5 && path.Data is PathGeometry pathGeometry && pathGeometry.Figures.Count==1 && pathGeometry.Figures[0].Segments.Count>0).ToArray();
+            System.Windows.Controls.Button[] WireInsertButtons()=>wireLayer.Children.OfType<System.Windows.Controls.Button>().Where(button=>Equals(button.ToolTip,"درج ماژول سازگار در این اتصال")).ToArray();
+            List<Point> FlattenWire(System.Windows.Shapes.Path path)
+            {
+                var flattened=((PathGeometry)path.Data).GetFlattenedPathGeometry(.5,ToleranceType.Absolute);var figure=flattened.Figures.Single();var points=new List<Point>{figure.StartPoint};
+                foreach(var segment in figure.Segments){if(segment is LineSegment line)points.Add(line.Point);else if(segment is PolyLineSegment polyline)points.AddRange(polyline.Points);}
+                return points;
+            }
+            System.Windows.Controls.Canvas PortLayerFor(ModuleNode node)
+            {
+                var card=nodeLayer.Children.OfType<System.Windows.Controls.Border>().Single(item=>Math.Abs(System.Windows.Controls.Canvas.GetLeft(item)-node.X)<.1 && Math.Abs(System.Windows.Controls.Canvas.GetTop(item)-node.Y)<.1);
+                return (System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)card.Child).Children[1];
+            }
+            bool SocketTouchesBoundary(ModuleNode node,Point endpoint,Color? expectedColor)
+            {
+                foreach(var socket in PortLayerFor(node).Children.OfType<System.Windows.Shapes.Ellipse>())
+                {
+                    double left=System.Windows.Controls.Canvas.GetLeft(socket),top=System.Windows.Controls.Canvas.GetTop(socket);
+                    bool touches=Math.Abs(endpoint.X-(node.X+left))<.1 && Math.Abs(endpoint.Y-(node.Y+top+socket.Height/2))<.1
+                        || Math.Abs(endpoint.X-(node.X+left+socket.Width))<.1 && Math.Abs(endpoint.Y-(node.Y+top+socket.Height/2))<.1
+                        || Math.Abs(endpoint.Y-(node.Y+top))<.1 && Math.Abs(endpoint.X-(node.X+left+socket.Width/2))<.1
+                        || Math.Abs(endpoint.Y-(node.Y+top+socket.Height))<.1 && Math.Abs(endpoint.X-(node.X+left+socket.Width/2))<.1;
+                    if(touches && (expectedColor is null || socket.Fill is SolidColorBrush brush && brush.Color==expectedColor.Value))return true;
+                }
+                return false;
+            }
+            bool ConnectionsUseVisibleSockets(ModuleGraph candidateGraph)
+            {
+                var wires=VisibleWires();if(wires.Length!=candidateGraph.Edges.Count)return false;
+                foreach(var pair in wires.Zip(candidateGraph.Edges))
+                {
+                    var points=FlattenWire(pair.First);var source=candidateGraph.Nodes.Single(node=>node.Id==pair.Second.From);var target=candidateGraph.Nodes.Single(node=>node.Id==pair.Second.To);
+                    if(points.Count<2 || pair.First.Stroke is not SolidColorBrush wireColor || !SocketTouchesBoundary(source,points[0],wireColor.Color) || !SocketTouchesBoundary(target,points[^1],null))return false;
+                }
+                return true;
+            }
+            static bool InsideNode(ModuleNode node,Point point)=>point.X>node.X+.5 && point.X<node.X+258-.5 && point.Y>node.Y+.5 && point.Y<node.Y+124-.5;
+            static bool OnNodeEdge(ModuleNode node,Point point)=>point.X>=node.X-.1 && point.X<=node.X+258+.1 && point.Y>=node.Y-.1 && point.Y<=node.Y+124+.1 && (Math.Abs(point.X-node.X)<.1 || Math.Abs(point.X-(node.X+258))<.1 || Math.Abs(point.Y-node.Y)<.1 || Math.Abs(point.Y-(node.Y+124))<.1);
+            static double DistanceToRoute(Point point,IReadOnlyList<Point> points)
+            {
+                double result=double.PositiveInfinity;for(int i=1;i<points.Count;i++){var segment=points[i]-points[i-1];double length=segment.LengthSquared;double t=length<1e-9?0:Math.Clamp(((point-points[i-1]).X*segment.X+(point-points[i-1]).Y*segment.Y)/length,0,1);result=Math.Min(result,(point-(points[i-1]+segment*t)).Length);}return result;
+            }
+            bool WiresAvoidCards(ModuleGraph candidateGraph)
+            {
+                var wires=VisibleWires();if(wires.Length!=candidateGraph.Edges.Count)return false;
+                foreach(var pair in wires.Zip(candidateGraph.Edges))
+                {
+                    var wire=pair.First;var edge=pair.Second;var points=FlattenWire(wire);var source=candidateGraph.Nodes.Single(node=>node.Id==edge.From);var target=candidateGraph.Nodes.Single(node=>node.Id==edge.To);
+                    if(points.Count<2 || !OnNodeEdge(source,points[0]) || !OnNodeEdge(target,points[^1]))return false;
+                    for(int segment=1;segment<points.Count;segment++)
+                    {
+                        var start=points[segment-1];var end=points[segment];int steps=Math.Max(1,(int)Math.Ceiling((end-start).Length/4));
+                        for(int step=0;step<=steps;step++)
+                        {
+                            if(segment==1 && step==0 || segment==points.Count-1 && step==steps)continue;
+                            var sample=start+(end-start)*((double)step/steps);
+                            foreach(var node in candidateGraph.Nodes)if(InsideNode(node,sample))return false;
+                        }
+                    }
+                    int childIndex=wireLayer.Children.IndexOf(wire);if(childIndex<0 || wireLayer.Children[childIndex+1] is not System.Windows.Shapes.Path arrow || arrow.Data is not PathGeometry arrowGeometry)return false;
+                    var arrowFigure=arrowGeometry.Figures.Single();var arrowLines=arrowFigure.Segments.OfType<LineSegment>().ToArray();if(arrowLines.Length!=2)return false;
+                    var baseCenter=new Point((arrowLines[0].Point.X+arrowLines[1].Point.X)/2,(arrowLines[0].Point.Y+arrowLines[1].Point.Y)/2);var arrowDirection=arrowFigure.StartPoint-baseCenter;var pathDirection=points[^1]-points[^2];
+                    if((arrowFigure.StartPoint-points[^1]).Length>.1 || arrowDirection.X*pathDirection.X+arrowDirection.Y*pathDirection.Y<=0)return false;
+                }
+                return true;
+            }
+            bool InsertButtonsLeaveWireVisible(ModuleGraph candidateGraph)
+            {
+                var wires=VisibleWires();var buttons=WireInsertButtons();if(buttons.Length!=candidateGraph.Edges.Count || wires.Length!=buttons.Length)return false;
+                foreach(var pair in wires.Zip(buttons))
+                {
+                    var points=FlattenWire(pair.First);double x=System.Windows.Controls.Canvas.GetLeft(pair.Second)+pair.Second.Width/2,y=System.Windows.Controls.Canvas.GetTop(pair.Second)+pair.Second.Height/2;
+                    if(DistanceToRoute(new Point(x,y),points)<13)return false;
+                    var buttonBounds=new Rect(System.Windows.Controls.Canvas.GetLeft(pair.Second),System.Windows.Controls.Canvas.GetTop(pair.Second),pair.Second.Width,pair.Second.Height);
+                    if(candidateGraph.Nodes.Any(node=>buttonBounds.IntersectsWith(new Rect(node.X,node.Y,258,124))))return false;
+                }
+                return true;
+            }
+            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresAvoidCards(moduleGraph) && ConnectionsUseVisibleSockets(moduleGraph) && InsertButtonsLeaveWireVisible(moduleGraph),"every connector visibly joins matching source and target sockets, avoids node cards, points its arrow at the destination, and leaves room for the splice control");
+            Check(graphCanvasForWires.Children.IndexOf(wireLayer)<graphCanvasForWires.Children.IndexOf(nodeLayer) && nodeVisual.Background==Brushes.Transparent,"node labels remain in a transparent layer above connector lines");
+            var originalNodePositions=moduleGraph.Nodes.Select(node=>(node.X,node.Y)).ToArray();moduleGraph.Arrange(3,4);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            Check(VisibleWires().Length==moduleGraph.Edges.Count && WiresAvoidCards(moduleGraph) && ConnectionsUseVisibleSockets(moduleGraph) && InsertButtonsLeaveWireVisible(moduleGraph),"arranged graph routes backward wires through clear lanes, keeps both endpoint sockets attached, and avoids hiding lines behind intermediate nodes");
+            for(int i=0;i<moduleGraph.Nodes.Count;i++){moduleGraph.Nodes[i].X=originalNodePositions[i].X;moduleGraph.Nodes[i].Y=originalNodePositions[i].Y;}typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            var routingGraph=new ModuleGraph();var reverseSource=routingGraph.Add(ModuleKind.Load,4500,100);var reverseTarget=routingGraph.Add(ModuleKind.Resize,4100,100);routingGraph.Connect(reverseSource.Id,reverseTarget.Id,"image");
+            var downSource=routingGraph.Add(ModuleKind.Load,5000,100);var downTarget=routingGraph.Add(ModuleKind.Resize,5000,350);routingGraph.Connect(downSource.Id,downTarget.Id,"image");
+            var upSource=routingGraph.Add(ModuleKind.Load,5500,400);var upTarget=routingGraph.Add(ModuleKind.Resize,5500,100);routingGraph.Connect(upSource.Id,upTarget.Id,"image");
+            typeof(ModuleWindow).GetField("graph",moduleFlags)!.SetValue(moduleWindow,routingGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            var reversePortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[1]).Child).Children[1];var downPortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[3]).Child).Children[1];var upPortLayer=(System.Windows.Controls.Canvas)((System.Windows.Controls.Grid)((System.Windows.Controls.Border)nodeLayer.Children[5]).Child).Children[1];
+            Check(WiresAvoidCards(routingGraph) && ConnectionsUseVisibleSockets(routingGraph) && InsertButtonsLeaveWireVisible(routingGraph) && System.Windows.Controls.Canvas.GetLeft(reversePortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())>240 && System.Windows.Controls.Canvas.GetTop(downPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())==0 && System.Windows.Controls.Canvas.GetTop(upPortLayer.Children.OfType<System.Windows.Shapes.Ellipse>().Single())>100,"reverse, downward, and upward links have matching visible source sockets, touch the target sockets, and point their arrowheads correctly");
+            var blockedGraph=new ModuleGraph();var blockedSource=blockedGraph.Add(ModuleKind.Load,6400,100);var blockedCard=blockedGraph.Add(ModuleKind.Resize,6100,100);var blockedTarget=blockedGraph.Add(ModuleKind.Resize,5800,100);blockedGraph.Connect(blockedSource.Id,blockedTarget.Id,"image");
+            typeof(ModuleWindow).GetField("graph",moduleFlags)!.SetValue(moduleWindow,blockedGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);var blockedRoute=FlattenWire(VisibleWires().Single());
+            Check(WiresAvoidCards(blockedGraph) && ConnectionsUseVisibleSockets(blockedGraph) && InsertButtonsLeaveWireVisible(blockedGraph) && blockedRoute.Any(point=>point.Y<blockedCard.Y-8 || point.Y>blockedCard.Y+124+8),"a backward wire blocked by a node in the same row takes a complete clear detour and remains attached to both socket endpoints");
+            typeof(ModuleWindow).GetField("graph",moduleFlags)!.SetValue(moduleWindow,moduleGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            Check(ModuleIcons.BackgroundColor(visualNode.Kind) is null && ((SolidColorBrush)sourceShape.Fill).Color==((SolidColorBrush)app.FindResource("GraphSourceImage")).Color,"source nodes use the reference soft category palette, not a heavy rectangular card");
+            var multiInputNode=moduleGraph.Add(ModuleKind.Compare,2450,500);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
+            var multiCard=(System.Windows.Controls.Border)nodeLayer.Children[^1];var multiVisual=(System.Windows.Controls.Grid)multiCard.Child;var multiLayout=(System.Windows.Controls.Grid)multiVisual.Children[0];
+            Check(nodeShapes[multiInputNode.Id] is System.Windows.Shapes.Polygon polygon && polygon.Points.Count==6 && multiLayout.Children.OfType<System.Windows.Controls.StackPanel>().Any(stack=>stack.Children.OfType<System.Windows.Controls.TextBlock>().Any(text=>text.Text=="مقایسه دو طرح")),"multi-input comparison nodes use a polygon icon well and keep their title beside the icon");
+            moduleGraph.Remove(multiInputNode.Id);selectedModuleField.SetValue(moduleWindow,visualNode.Id);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);nodeVisual=(System.Windows.Controls.Border)nodeLayer.Children[0];sourceShape=nodeShapes[visualNode.Id];
+            Check(moduleWindow.Icon is not null,"workspace window uses the new Jacquard executable icon");
+            Check(moduleWindow.FindName("WorkspaceEmblem") is null,"the legacy oversized SAM watermark is absent from the canvas");
             var failedSet=(HashSet<Guid>)typeof(ModuleWindow).GetField("failedNodes",moduleFlags)!.GetValue(moduleWindow)!;visualNode.ImagePng=ModuleExecutor.EmbedImage(inputImage);visualNode.Configured=true;typeof(ModuleWindow).GetMethod("RenderSelection",moduleFlags)!.Invoke(moduleWindow,null);
             var nodeReasonMethod=typeof(ModuleWindow).GetMethod("NodeInvalidReason",moduleFlags,null,new[]{typeof(ModuleNode)},null)!;
             visualNode.ImagePng=string.Empty;Check(nodeReasonMethod.Invoke(moduleWindow,new object?[]{visualNode}) is string,"empty embedded source image is reported as invalid");
             visualNode.ImagePng="%%%not-base64%%%";Check(nodeReasonMethod.Invoke(moduleWindow,new object?[]{visualNode}) is string reason && reason.Contains("Base64"),"malformed embedded Base64 is reported before execution");
             visualNode.ImagePng=ModuleExecutor.EmbedImage(inputImage);
-            Check(((SolidColorBrush)nodeVisual.BorderBrush).Color==Color.FromRgb(0x55,0xCE,0x93) && nodeVisual.Effect is null,"valid module settings have a green outline");
-            failedSet.Add(visualNode.Id);typeof(ModuleWindow).GetMethod("RenderSelection",moduleFlags)!.Invoke(moduleWindow,null);var failedFrame=(SolidColorBrush)nodeVisual.BorderBrush;
-            Check(failedFrame.Color==Color.FromRgb(0xF1,0x60,0x69) && failedFrame.HasAnimatedProperties && nodeVisual.Effect is null,"failed node has a blinking red frame only");
+            var sourceStroke=(SolidColorBrush)sourceShape.Stroke;
+            Check(sourceStroke.Color==((SolidColorBrush)app.FindResource("GraphSelection")).Color && sourceShape.StrokeThickness==3.5 && sourceShape.Effect is not null,"selected source node uses a cobalt focus ring and restrained glow");
+            failedSet.Add(visualNode.Id);typeof(ModuleWindow).GetMethod("RenderSelection",moduleFlags)!.Invoke(moduleWindow,null);var failedFrame=(SolidColorBrush)sourceShape.Stroke;
+            Check(failedFrame.Color==Color.FromRgb(0xE5,0x4C,0x5E) && failedFrame.HasAnimatedProperties && sourceShape.Effect is not null,"failed node has an animated coral error ring while preserving selection focus");
             var alertToggle=(System.Windows.Controls.Primitives.ToggleButton)moduleWindow.FindName("AlertAnimations");alertToggle.IsChecked=false;typeof(ModuleWindow).GetMethod("RenderSelection",moduleFlags)!.Invoke(moduleWindow,null);
-            Check(((SolidColorBrush)nodeVisual.BorderBrush).Color==Color.FromRgb(0xF1,0x60,0x69) && !((SolidColorBrush)nodeVisual.BorderBrush).HasAnimatedProperties,"blink can be disabled while retaining the red frame");alertToggle.IsChecked=true;
+            Check(((SolidColorBrush)sourceShape.Stroke).Color==Color.FromRgb(0xE5,0x4C,0x5E) && !((SolidColorBrush)sourceShape.Stroke).HasAnimatedProperties,"blink can be disabled while retaining the error ring");alertToggle.IsChecked=true;
             typeof(ModuleWindow).GetMethod("Invalidate",moduleFlags)!.Invoke(moduleWindow,new object?[]{visualNode.Id});Check(!failedSet.Contains(visualNode.Id) && !visualNode.Configured,"editing the affected path clears its error and stale result status");typeof(ModuleWindow).GetMethod("RenderSelection",moduleFlags)!.Invoke(moduleWindow,null);
-            var nodeContents=(System.Windows.Controls.Grid)nodeVisual.Child;var nodeStack=nodeContents.Children.OfType<System.Windows.Controls.Border>().Single().Child as System.Windows.Controls.StackPanel;
-            Check(nodeStack is not null && nodeStack.Children.OfType<System.Windows.Controls.Image>().Count()==1 && !nodeStack.Children.OfType<System.Windows.Controls.Image>().Any(image=>image.Tag is string tag && tag=="module-output-preview"),"module nodes show their larger icon without output previews or port buttons");
+            var nodeContents=(System.Windows.Controls.Grid)nodeVisual.Child;var nodeLayout=(System.Windows.Controls.Grid)nodeContents.Children[0];var glyphWell=nodeLayout.Children.OfType<System.Windows.Controls.Grid>().Single();
+            Check(glyphWell.Children.OfType<System.Windows.Shapes.Path>().Count()==1 && glyphWell.Children.OfType<System.Windows.Controls.Image>().Count()==0 && nodeLayout.Children.OfType<System.Windows.Controls.StackPanel>().Any(stack=>stack.Children.OfType<System.Windows.Controls.TextBlock>().Any()),"module nodes keep the supplied SVG icon inside the shape and render the title beside it");
             bool connected=(bool)typeof(ModuleWindow).GetMethod("ConnectNodes",moduleFlags)!.Invoke(moduleWindow,new object?[]{moduleGraph.Nodes[0],addedResize,"image"})!;
             Check(connected && moduleGraph.Edges.Any(e => e.From == moduleGraph.Nodes[0].Id && e.To == addedResize.Id && e.Port == "image"), "node-to-node connection creates a real compatible branch");
             var selectedEdge=moduleGraph.Edges.Single(e=>e.To==addedResize.Id && e.Port=="image");
@@ -1072,9 +1248,9 @@ internal static class Program
             typeof(ModuleWindow).GetMethod("DeleteSelection",moduleFlags)!.Invoke(moduleWindow,null);
             Check(!moduleGraph.Edges.Contains(selectedEdge) && moduleGraph.Nodes.Contains(addedResize), "deleting a selected wire leaves the connected nodes intact");
             var graphField=typeof(ModuleWindow).GetField("graph",moduleFlags)!;var resultsField=typeof(ModuleWindow).GetField("results",moduleFlags)!;var previousResults=resultsField.GetValue(moduleWindow);
-            var aiGraph=new ModuleGraph();var aiSource=aiGraph.Add(ModuleKind.Load,0,0);aiSource.ImagePng=ModuleExecutor.EmbedImage(inputImage);var aiNode=aiGraph.Add(ModuleKind.AiEdit,250,0);aiNode.AiPrompt="Preserve the woven texture.";aiNode.AiResultPng=ModuleExecutor.EmbedImage(inputImage);aiNode.AiInputHash=ModuleExecutor.ImageFingerprint(inputImage);aiNode.AiPromptHash=AiImageEdit.PromptHash(aiNode.AiPrompt);aiNode.Configured=true;aiGraph.Connect(aiSource.Id,aiNode.Id,"image");
+            var aiGraph=new ModuleGraph();var aiSource=aiGraph.Add(ModuleKind.Load,0,0);aiSource.ImagePng=ModuleExecutor.EmbedImage(inputImage);var aiNode=aiGraph.Add(ModuleKind.AiEdit,250,0);aiNode.AiPrompt="Preserve the woven texture.";aiNode.AiResultPng=ModuleExecutor.EmbedImage(inputImage);aiNode.AiInputHash=ModuleExecutor.ImageFingerprint(inputImage);aiNode.AiPromptHash=ModuleGraph.LegacyAiPromptHash(aiNode.AiPrompt);aiNode.Configured=true;aiGraph.Connect(aiSource.Id,aiNode.Id,"image");
             graphField.SetValue(moduleWindow,aiGraph);resultsField.SetValue(moduleWindow,new Dictionary<Guid,ModuleValue>{{aiSource.Id,new ModuleValue(ModuleData.Image,inputImage)}});failedSet.Clear();
-            Check(nodeReasonMethod.Invoke(moduleWindow,new object?[]{aiNode}) is null,"AI node accepts a result matching its current input fingerprint");
+            Check(nodeReasonMethod.Invoke(moduleWindow,new object?[]{aiNode}) is null && ModuleExecutor.Run(aiGraph,aiNode.Id)[aiNode.Id].Image is not null,"legacy AI node accepts and evaluates its saved image locally without contacting a provider");
             var currentAiHash=aiNode.AiInputHash!;aiNode.AiInputHash=currentAiHash[..^1]+(currentAiHash[^1]=='0'?"1":"0");
             Check(nodeReasonMethod.Invoke(moduleWindow,new object?[]{aiNode}) is string aiReason && aiReason.Contains("تصویر ورودی تغییر کرده"),"AI node flags results whose input fingerprint is stale");
             graphField.SetValue(moduleWindow,moduleGraph);resultsField.SetValue(moduleWindow,previousResults);failedSet.Clear();
@@ -1097,7 +1273,7 @@ internal static class Program
             var liveCrop=moduleGraph.Add(ModuleKind.Crop,850,650); moduleGraph.Connect(moduleGraph.Nodes[0].Id,liveCrop.Id,"image");
             typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null); moduleWindow.Show(); moduleWindow.UpdateLayout();
             var libraryScroll=(System.Windows.Controls.ScrollViewer)moduleWindow.FindName("ModuleLibraryScroll");
-            var displayedCards=moduleLibrary.Children.OfType<System.Windows.Controls.Border>().ToArray();
+            var displayedCards=moduleLibrary.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().SelectMany(group=>group.Children.OfType<System.Windows.Controls.Border>()).Where(card=>Equals(card.Tag,"module-tile")).ToArray();
             Check(displayedCards.All(card=>card.ActualWidth>64 && Math.Abs(card.ActualWidth-card.ActualHeight)<1) && displayedCards.Select(card=>Math.Round(card.ActualWidth)).Distinct().Count()==1,"all visible module cards retain one shared square size after responsive layout");
             var libraryDown=(System.Windows.Controls.Button)moduleWindow.FindName("LibraryScrollDownButton");
             var libraryUp=(System.Windows.Controls.Button)moduleWindow.FindName("LibraryScrollUpButton");
@@ -1146,7 +1322,7 @@ internal static class Program
             inspectorDialogTimer.Start();
             ((Task)typeof(ModuleWindow).GetMethod("EditModuleAsync",moduleFlags)!.Invoke(moduleWindow,new object?[]{moduleGraph.Nodes[0]})!).GetAwaiter().GetResult();
             inspectorDialogTimer.Stop();
-            Check(inspectorDialogOpened && inspectorDialogHasMoved && inspectorPanel.Visibility==System.Windows.Visibility.Collapsed && ReferenceEquals(inspectorPanel.Content,inspectorScroll) && inspectorScroll.Content is System.Windows.Controls.StackPanel,"module settings move into a modal editor and return to the hidden parking host afterward");
+            Check(inspectorDialogOpened && inspectorDialogHasMoved && inspectorPanel.Visibility==System.Windows.Visibility.Visible && ReferenceEquals(inspectorPanel.Content,inspectorScroll) && inspectorFrame.Visibility==System.Windows.Visibility.Visible,"module settings can open as a modal editor and return to the docked inspector afterward");
             // Actual unconnected design card -> dimensions dialog -> editor -> graph result.
             var liveSolo=moduleGraph.Add(ModuleKind.DesignEditor,1100,650);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             bool sawSetup=false,sawDesign=false;int soloTicks=0;var soloFrame=new System.Windows.Threading.DispatcherFrame();var soloTimer=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromMilliseconds(20)};
@@ -1159,10 +1335,23 @@ internal static class Program
             var soloOldContext=System.Threading.SynchronizationContext.Current;System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
             try{soloTimer.Start();var soloCard=(System.Windows.Controls.Border)nodeLayer.Children[nodeLayer.Children.Count-1];soloCard.ContextMenu.Items.OfType<System.Windows.Controls.MenuItem>().Single(x=>Equals(x.Header,"تنظیمات ماژول")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));if(soloFrame.Continue)System.Windows.Threading.Dispatcher.PushFrame(soloFrame);}finally{soloTimer.Stop();System.Threading.SynchronizationContext.SetSynchronizationContext(soloOldContext);}
             Check(sawSetup && sawDesign && liveSolo.DesignStandalone && liveSolo.DesignWidth==12 && liveSolo.DesignHeight==8 && liveSolo.DesignWeftDensity==20 && ModuleExecutor.Run(moduleGraph,liveSolo.Id)[liveSolo.Id].Image!.PixelWidth==12,"unconnected design card creates a white project canvas and stores requested density");
-            typeof(ModuleWindow).GetField("dirty",moduleFlags)!.SetValue(moduleWindow,false); moduleWindow.Close();
-            Check(AppVersion.Display == "045.0.1.1-a5", "QAVNS version from version.txt");
+            typeof(ModuleWindow).GetField("dirty",moduleFlags)!.SetValue(moduleWindow,false);
+            var drawingSurfaceType = typeof(VectorEditorWindow).Assembly.GetType("JacquardStudio.DrawingSurface", true)!;
+            var drawingSurface = (System.Windows.FrameworkElement)Activator.CreateInstance(drawingSurfaceType, true)!;
+            Check(RenderOptions.GetEdgeMode(drawingSurface) == EdgeMode.Aliased && RenderOptions.GetBitmapScalingMode(drawingSurface) == BitmapScalingMode.NearestNeighbor && TextOptions.GetTextRenderingMode(drawingSurface) == TextRenderingMode.Aliased, "live vector canvas uses aliased edges and text with nearest-neighbor bitmap scaling");
+            var progressWindowType = typeof(ReleaseUpdater).Assembly.GetType("JacquardStudio.UpdateProgressWindow", true)!;
+            var progressWindow = (System.Windows.Window)Activator.CreateInstance(progressWindowType, new object[] { moduleWindow })!;
+            var progressFlags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var cancelButton = (System.Windows.Controls.Button)progressWindowType.GetField("cancelButton", progressFlags)!.GetValue(progressWindow)!;
+            var progressToken = (CancellationToken)progressWindowType.GetProperty("CancellationToken")!.GetValue(progressWindow)!;
+            cancelButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Check(progressToken.IsCancellationRequested && !cancelButton.IsEnabled && ((System.Windows.Controls.TextBlock)progressWindowType.GetField("stageText", progressFlags)!.GetValue(progressWindow)!).Text == "در حال لغو درخواست…", "updater progress window cancels its request and shows cleanup status");
+            progressWindowType.GetMethod("ShowCancelled")!.Invoke(progressWindow, null);
+            Check(((System.Windows.Controls.TextBlock)progressWindowType.GetField("stageText", progressFlags)!.GetValue(progressWindow)!).Text == "دریافت لغو شد" && cancelButton.Content as string == "بستن", "updater displays a dismissible cancelled result");
+            progressWindow.Close(); moduleWindow.Close();
+            Check(AppVersion.Display == "050.1.1.1", "requested final v050.1.1.1 version is read from version.txt");
             Check(ReleaseUpdater.CompareVersions("044.0.0.0-a2", "044.0.0.0-a1") > 0 && ReleaseUpdater.CompareVersions("044.0.0.0", "044.0.0.0-a2") > 0, "release updater orders prerelease and final versions");
-            Check(ReleaseUpdater.CompareVersions("045.0.1.1-a1", "044.99.9.9") > 0 && ReleaseUpdater.CompareVersions("044.0.0.0-a2", "044.0.0.0-a2") == 0, "release updater compares version components and identical releases");
+            Check(ReleaseUpdater.CompareVersions("050.1.1.1", "049.1.1.0") > 0 && ReleaseUpdater.CompareVersions("050.1.1.1", "050.1.1.1-a1") > 0 && ReleaseUpdater.CompareVersions("044.0.0.0-a2", "044.0.0.0-a2") == 0, "release updater orders the requested v050 final build above v049");
             var paletteRows = indexedSession.Palette!.Colors.Select((c,i) => new PaletteEntry { Index=i, ColorCode=$"#{c:X6}", PixelCount=indexedSession.Palette.Counts[i], Percent=100d*indexedSession.Palette.Counts[i]/256, Brush=new SolidColorBrush(Color.FromRgb((byte)(c>>16),(byte)(c>>8),(byte)c)) }).ToArray();
             var paletteSheet = PaletteImage.Render(paletteRows,false); Check(paletteSheet.PixelWidth > 1000 && paletteSheet.PixelHeight > 2000, "palette sheet fits all 256 entries across columns");
             string paletteFile = Path.Combine(dir,"palette.png"); PaletteImage.Save(paletteSheet,paletteFile,Array.Empty<string>()); Check(ImageLoader.Load(paletteFile,0).Image.PixelWidth == paletteSheet.PixelWidth, "palette PNG opens at correct dimensions"); Expect<IOException>(() => PaletteImage.Save(paletteSheet,paletteFile,new[]{paletteFile}));
@@ -1295,8 +1484,9 @@ internal static class Program
             var nav = (System.Windows.Controls.Grid)window.FindName("Navigation");
             var settings = (System.Windows.FrameworkElement)window.FindName("SettingsBorder");
             Check(window.FindName("CompositeButton") is System.Windows.Controls.Button && window.FindName("Bank3DButton") is System.Windows.Controls.Button && window.FindName("Editor3DButton") is System.Windows.Controls.Button && window.FindName("SimulationMode") is System.Windows.Controls.ComboBox && window.FindName("SimulationReferencePreset") is System.Windows.Controls.Button, "3D and red/ivory reference preset are available in design and simulation");
-            Check(System.Windows.Controls.Grid.GetColumn((System.Windows.FrameworkElement)window.FindName("WeftStepButton")) == 7 && System.Windows.Controls.Grid.GetColumn((System.Windows.FrameworkElement)window.FindName("SimulationStepButton")) == 8 && System.Windows.Controls.Grid.GetColumn((System.Windows.FrameworkElement)window.FindName("MachineStepButton")) == 9 && window.FindName("HelpButton") is System.Windows.Controls.Button, "weft, simulation, machine and in-app help are ordered");
-            Check(nav.FlowDirection == System.Windows.FlowDirection.RightToLeft && System.Windows.Controls.Grid.GetColumn(settings) == 2, "right-to-left workflow and right settings panel");
+            Check(System.Windows.Controls.Grid.GetRow((System.Windows.FrameworkElement)window.FindName("WeftStepButton")) == 5 && System.Windows.Controls.Grid.GetRow((System.Windows.FrameworkElement)window.FindName("SimulationStepButton")) == 8 && System.Windows.Controls.Grid.GetRow((System.Windows.FrameworkElement)window.FindName("MachineStepButton")) == 9 && window.FindName("HelpButton") is System.Windows.Controls.Button, "workflow stages are ordered vertically and in-app help remains available");
+            var workflowRoot = (System.Windows.Controls.Grid)window.FindName("WorkflowRoot");
+            Check(nav.FlowDirection == System.Windows.FlowDirection.RightToLeft && System.Windows.Controls.Grid.GetColumn(nav) == 0 && workflowRoot.FlowDirection == System.Windows.FlowDirection.LeftToRight && System.Windows.Controls.Grid.GetColumn(settings) == 2 && window.FindName("OpenStageLabel") is System.Windows.Controls.TextBlock, "left workflow sidebar, central canvas, and right settings panel use the intended reading directions");
             var list = (System.Windows.Controls.ListView)window.FindName("ColorPaletteList");
             Check(list.View is System.Windows.Controls.GridView grid && grid.Columns.Count == 6, "color statistics table includes number, lock and highlight columns");
             Check(list.SelectionMode == System.Windows.Controls.SelectionMode.Multiple, "colors can be selected directly without modifier keys");
@@ -1304,7 +1494,7 @@ internal static class Program
             list.SelectedItems.Add(list.Items[0]); list.SelectedItems.Add(list.Items[1]);
             Check(list.SelectedItems.Count == 2, "two colors can be selected at once");
             Check(window.FindName("BankWorkspace") is System.Windows.FrameworkElement && window.FindName("WeaveCanvas") is WeaveEditor && window.FindName("BankButton") is System.Windows.Controls.Button, "embedded weave bank and drawing section");
-            Check(window.FindName("SaveProjectAsButton") is System.Windows.Controls.Button && window.FindName("ThemeButton") is System.Windows.Controls.Button, "save as and theme controls");
+            Check(window.FindName("SaveProjectAsButton") is System.Windows.Controls.Button && window.FindName("ThemeButton") is null, "save as remains available while legacy theme switching is removed");
             Check(window.FindName("UndoButton") is System.Windows.Controls.Button && window.FindName("RedoButton") is System.Windows.Controls.Button && window.FindName("ReportButton") is System.Windows.Controls.Button && window.FindName("HoverCard") is System.Windows.Controls.Border, "history, report and hover controls");
             Check(window.FindName("FloatAutoButton") is System.Windows.Controls.Button && window.FindName("AnalysisStripImage") is System.Windows.Controls.Image && window.FindName("HoverSwatch") is System.Windows.Controls.Border, "automatic float, heat strip and color swatch controls");
             var overlay = new PixelGridOverlay { PixelsWide = 10, PixelsHigh = 10, Zoom = 1, VisibleImage = new System.Windows.Rect(0,0,10,10) };
@@ -1314,11 +1504,13 @@ internal static class Program
             Check(window.FindName("InfoButton") is System.Windows.Controls.Button && window.FindName("AnalysisPanel") is System.Windows.Controls.ScrollViewer && window.FindName("FloatPanel") is System.Windows.Controls.ScrollViewer, "design info, analysis and float controls");
             Check(window.FindName("SelvedgePanel") is System.Windows.Controls.ScrollViewer && window.FindName("WeftPanel") is System.Windows.Controls.ScrollViewer && window.FindName("MachinePreviewButton") is System.Windows.Controls.Button, "integrated machine selvedge and box settings");
             var title = (System.Windows.Controls.TextBlock)window.FindName("WindowTitleText");
-            Check(System.Windows.Controls.Grid.GetColumn(title) == 0 && System.Windows.Controls.Grid.GetColumn((System.Windows.FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((System.Windows.DependencyObject)window.FindName("CloseWindowButton"))) == 1, "title and caption button positions swapped");
+            var titleHost = (System.Windows.FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent(title);
+            Check(System.Windows.Controls.Grid.GetColumn(titleHost) == 0 && System.Windows.Controls.Grid.GetColumn((System.Windows.FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((System.Windows.DependencyObject)window.FindName("CloseWindowButton"))) == 1, "brand title and caption button positions remain balanced");
             var captionButtons = (System.Windows.Controls.StackPanel)System.Windows.Media.VisualTreeHelper.GetParent((System.Windows.DependencyObject)window.FindName("CloseWindowButton"));
             Check(ReferenceEquals(captionButtons.Children[0], window.FindName("MinimizeWindowButton")) && ReferenceEquals(captionButtons.Children[2], window.FindName("CloseWindowButton")), "minimize left and close right in left-to-right caption");
             ThemeManager.Apply(true, false);
-            Check(((System.Windows.Media.SolidColorBrush)app.Resources["AppBackground"]).Color == (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F2F5F8"), "light theme resources");
+            var openStageButton = (System.Windows.Controls.Button)window.FindName("OpenButton");
+            Check(((System.Windows.Media.SolidColorBrush)app.Resources["AppBackground"]).Color == (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F4F6FA") && ((System.Windows.Media.SolidColorBrush)openStageButton.Background).Color == System.Windows.Media.Color.FromRgb(0x2C,0x60,0xF6) && ((System.Windows.Media.SolidColorBrush)openStageButton.Foreground).Color == System.Windows.Media.Colors.White, "Vazir reference appearance uses the specified cobalt accent and light surfaces");
             ThemeManager.Apply(false, false);
             var cards = (System.Windows.Controls.ItemsControl)window.FindName("PatternCards");
             Check(cards.ItemsPanel.LoadContent() is System.Windows.Controls.WrapPanel, "pattern gallery wraps rows");
@@ -1343,6 +1535,28 @@ internal static class Program
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
         finally { Directory.Delete(dir, true); }
     }
+    private static double DistanceToFittedPath(VectorDesignPath path, System.Windows.Point sample)
+    {
+        double minimumSquared = double.PositiveInfinity;
+        for (int i = 0; i < path.Nodes.Count - 1; i++)
+        {
+            var from = path.Nodes[i]; var to = path.Nodes[i + 1];
+            var p0 = new System.Windows.Point(from.X, from.Y);
+            var p1 = from.HasOut ? new System.Windows.Point(from.OutX, from.OutY) : p0;
+            var p3 = new System.Windows.Point(to.X, to.Y);
+            var p2 = to.HasIn ? new System.Windows.Point(to.InX, to.InY) : p3;
+            for (int step = 0; step <= 64; step++)
+            {
+                double t = step / 64d, u = 1 - t;
+                var point = new System.Windows.Point(
+                    u * u * u * p0.X + 3 * u * u * t * p1.X + 3 * u * t * t * p2.X + t * t * t * p3.X,
+                    u * u * u * p0.Y + 3 * u * u * t * p1.Y + 3 * u * t * t * p2.Y + t * t * t * p3.Y);
+                minimumSquared = Math.Min(minimumSquared, (point - sample).LengthSquared);
+            }
+        }
+        return Math.Sqrt(minimumSquared);
+    }
+
     private static void Check(bool condition, string description) { if (!condition) throw new Exception("Failed: " + description); }
     private static void Expect<T>(Action action) where T : Exception
     {
@@ -1351,14 +1565,22 @@ internal static class Program
     }
 }
 
-internal sealed class FakeImageHandler : System.Net.Http.HttpMessageHandler
+internal sealed class FakeAiAdvisorHandler : System.Net.Http.HttpMessageHandler
 {
-    private readonly string png;
-    public FakeImageHandler(string png) => this.png=png;
-    protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,CancellationToken cancellationToken)
+    public Uri? LastRequestUri { get; private set; }
+    public string? LastAuthorization { get; private set; }
+    public string? LastBody { get; private set; }
+    protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,CancellationToken cancellationToken)
     {
-        if(request.Method!=System.Net.Http.HttpMethod.Post || request.RequestUri?.Host!="api.openai.com" || request.Headers.Authorization?.Scheme!="Bearer") throw new InvalidOperationException("Unexpected AI request");
-        var payload=System.Text.Json.JsonSerializer.Serialize(new { data=new[]{new { b64_json=png }} });
-        return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content=new System.Net.Http.StringContent(payload) });
+        LastRequestUri=request.RequestUri;
+        LastAuthorization=request.Headers.Authorization is { } auth ? auth.Scheme+" "+auth.Parameter : null;
+        if(request.Method==System.Net.Http.HttpMethod.Get && request.RequestUri?.AbsolutePath=="/v1/models")
+            return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new System.Net.Http.StringContent("{\"data\":[{\"id\":\"local/vision-model\"},{\"id\":\"local/text-model\"}]}",System.Text.Encoding.UTF8,"application/json")};
+        if(request.Method==System.Net.Http.HttpMethod.Post && request.RequestUri?.AbsolutePath=="/v1/chat/completions")
+        {
+            LastBody=await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new System.Net.Http.StringContent("{\"choices\":[{\"message\":{\"content\":\"پیشنهاد: کنتراست رنگ را برای بافت بهتر بازبینی کنید.\"}}]}",System.Text.Encoding.UTF8,"application/json")};
+        }
+        throw new InvalidOperationException("Unexpected FCC advisor request: "+request.RequestUri);
     }
 }

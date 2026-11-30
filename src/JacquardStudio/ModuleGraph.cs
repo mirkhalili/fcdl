@@ -6,7 +6,7 @@ using System.Windows.Media.Imaging;
 
 namespace JacquardStudio;
 
-public enum ModuleKind { Load, Resize, Colors, Weaves, ApplyWeaves, Selvedge, Floats, Tension, Weft, Simulation, Machine, CreateWeave, Crop, Repeat, Report, VectorLoad, MachineDefinition, DesignIdentity, AiEdit, AutoWeaves, BinaryLoad, BinaryConvert, SeamCheck, Compare, QualityCheck, ExportData, PeriodicFloats, MatchPalette, RectangleMask, ApplyMask, DesignEditor, BlankDesign, VectorDesign }
+public enum ModuleKind { Load, Resize, Colors, Weaves, ApplyWeaves, Selvedge, Floats, Tension, Weft, Simulation, Machine, CreateWeave, Crop, Repeat, Report, VectorLoad, MachineDefinition, DesignIdentity, AiEdit, AutoWeaves, BinaryLoad, BinaryConvert, SeamCheck, Compare, QualityCheck, ExportData, PeriodicFloats, MatchPalette, RectangleMask, ApplyMask, DesignEditor, BlankDesign, VectorDesign, AiAdvisor }
 public enum ModuleData { Image, Palette, Weaves, Fabric, Preview, Report, Any, MachineConfig, Metadata, Visual, Mask }
 public sealed record DesignField(string Title, string Text);
 public sealed record ModuleColorEdit(string InputHash, PaletteResult Palette, bool[] Locks);
@@ -28,6 +28,8 @@ public sealed class ModuleNode
     public string? AiResultPng { get; set; }
     public string? AiInputHash { get; set; }
     public string? AiPromptHash { get; set; }
+    public string? AiAdvice { get; set; }
+    public string? AiAdviceInputHash { get; set; }
     public DesignDocumentData? DesignEditDocument { get; set; }
     public bool DesignStandalone { get; set; }
     public int DesignWidth { get; set; } = 256;
@@ -78,6 +80,7 @@ public sealed class ModuleGraph
     public List<ModuleNode> Nodes { get; set; } = new();
     public List<GraphAnnotation> Annotations { get; set; } = new();
     public List<ModuleEdge> Edges { get; set; } = new();
+    public static string LegacyAiPromptHash(string prompt) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(prompt)));
     public static ModuleData Output(ModuleKind kind) => kind switch
     {
         ModuleKind.Load or ModuleKind.VectorLoad or ModuleKind.VectorDesign or ModuleKind.Resize or ModuleKind.Crop or ModuleKind.Repeat or ModuleKind.AiEdit or ModuleKind.SeamCheck or ModuleKind.Compare or ModuleKind.ExportData or ModuleKind.ApplyMask or ModuleKind.DesignEditor or ModuleKind.BlankDesign => ModuleData.Image,
@@ -87,12 +90,12 @@ public sealed class ModuleGraph
         ModuleKind.Simulation => ModuleData.Preview,
         ModuleKind.Report => ModuleData.Report,
         ModuleKind.MachineDefinition => ModuleData.MachineConfig,
-        ModuleKind.DesignIdentity => ModuleData.Metadata,
+        ModuleKind.DesignIdentity or ModuleKind.AiAdvisor => ModuleData.Metadata,
         _ => ModuleData.Fabric
     };
     public static IReadOnlyDictionary<string, ModuleData> Inputs(ModuleKind kind) => kind switch
     {
-        ModuleKind.Resize or ModuleKind.Colors or ModuleKind.Crop or ModuleKind.Repeat or ModuleKind.AiEdit or ModuleKind.BinaryConvert or ModuleKind.DesignEditor => new Dictionary<string, ModuleData> { ["image"] = ModuleData.Image },
+        ModuleKind.Resize or ModuleKind.Colors or ModuleKind.Crop or ModuleKind.Repeat or ModuleKind.AiEdit or ModuleKind.AiAdvisor or ModuleKind.BinaryConvert or ModuleKind.DesignEditor => new Dictionary<string, ModuleData> { ["image"] = ModuleData.Image },
         ModuleKind.RectangleMask => new Dictionary<string, ModuleData> { ["image"] = ModuleData.Image },
         ModuleKind.ApplyMask => new Dictionary<string, ModuleData> { ["image"] = ModuleData.Image, ["mask"] = ModuleData.Mask },
         ModuleKind.MatchPalette => new Dictionary<string, ModuleData> { ["palette"] = ModuleData.Palette, ["reference"] = ModuleData.Palette },
@@ -116,7 +119,7 @@ public sealed class ModuleGraph
     {
         if(rows < 1 || columns < 1 || columns > 40 || rows > 55) throw new ArgumentException("تعداد ردیف و ستون معتبر نیست.");
         columns=Math.Max(columns,(Nodes.Count+rows-1)/rows); if(columns>40) throw new ArgumentException("تعداد ستون لازم بیش از حد مجاز است.");
-        for(int i=0;i<Nodes.Count;i++) { Nodes[i].X=80+(i%columns)*250; Nodes[i].Y=80+(i/columns)*(Nodes.Any(n=>n.Kind==ModuleKind.AiEdit) ? 320 : 180); }
+        for(int i=0;i<Nodes.Count;i++) { Nodes[i].X=80+(i%columns)*310; Nodes[i].Y=80+(i/columns)*170; }
     }
     public void Remove(Guid id) { Nodes.RemoveAll(n => n.Id == id); Edges.RemoveAll(e => e.From == id || e.To == id); }
     public static bool Accepts(ModuleData source,ModuleData target) => target==ModuleData.Any || target==source || target==ModuleData.Visual && source is ModuleData.Image or ModuleData.Fabric;
@@ -166,6 +169,7 @@ public sealed class ModuleGraph
         if (Nodes.Any(n => n.Kind == ModuleKind.CreateWeave && (n.Weaves.Count > 1 || n.Weaves.Any(p => p is null || p.Width > WeaveEditor.MaxSide || p.Height > WeaveEditor.MaxSide)))) throw new InvalidDataException("A weave designer node holds at most one weave.");
         foreach (var n in Nodes) {
             if(n.DesignFields is null || n.DesignFields.Count>50 || n.DesignFields.Any(f=>f is null || string.IsNullOrWhiteSpace(f.Title) || f.Title.Length>100 || f.Text is null || f.Text.Length>2000) || n.Manufacturer is null || n.Manufacturer.Length>100 || n.AiPrompt is null || n.AiPrompt.Length>4000 || n.SourcePage<0 || n.SourcePage>=ImageLoader.MaxFrames) throw new InvalidDataException("Invalid module metadata.");
+            if(n.AiAdvice is { } advice && (n.Kind!=ModuleKind.AiAdvisor || string.IsNullOrWhiteSpace(advice) || advice.Length>12000 || n.AiAdviceInputHash is not {Length:64}) || n.AiAdviceInputHash is not null && (n.Kind!=ModuleKind.AiAdvisor || n.AiAdvice is null || n.AiAdviceInputHash.Length!=64)) throw new InvalidDataException("Invalid AI advice metadata.");
             if(n.VectorSvgBase64 is { } svgPayload)
             {
                 if(n.Kind is not (ModuleKind.VectorLoad or ModuleKind.VectorDesign) || n.VectorPdfBase64 is not null || svgPayload.Length>ImageLoader.MaxFileBytes*2) throw new InvalidDataException("Invalid embedded SVG source.");
@@ -266,9 +270,13 @@ public static class ModuleExecutor
                     MachineProfile.Validate(node.Machine,node.Manufacturer); result=new(ModuleData.MachineConfig,Machine:node.Machine); break;
                 case ModuleKind.DesignIdentity:
                     result=new(ModuleData.Metadata,DesignFields:node.DesignFields); break;
+                case ModuleKind.AiAdvisor:
+                    var adviceImage=Input("image").Image ?? throw new InvalidOperationException("ورودی تصویر برای مشاور آماده نیست.");
+                    if(string.IsNullOrWhiteSpace(node.AiAdvice) || node.AiAdviceInputHash!=ImageFingerprint(adviceImage)) throw new InvalidOperationException("ابتدا پیشنهاد متنی را برای تصویر فعلی تولید کنید.");
+                    result=new(ModuleData.Metadata,DesignFields:new[]{new DesignField("پیشنهاد مشاور هوشمند",node.AiAdvice)},QualityNotes:new[]{"این پیشنهاد متنی و کمکی است؛ خروجی ماشین، محاسبهٔ فنی یا تأیید صنعتی نیست."}); break;
                 case ModuleKind.AiEdit:
                     var aiInput=Input("image").Image!;
-                    if(string.IsNullOrEmpty(node.AiResultPng) || node.AiInputHash!=ImageFingerprint(aiInput) || node.AiPromptHash!=AiImageEdit.PromptHash(node.AiPrompt)) throw new InvalidOperationException("ابتدا تصویر و پرامپت را در ماژول هوش مصنوعی ارسال و نتیجه را تأیید کنید.");
+                    if(string.IsNullOrEmpty(node.AiResultPng) || node.AiInputHash!=ImageFingerprint(aiInput) || node.AiPromptHash!=ModuleGraph.LegacyAiPromptHash(node.AiPrompt)) throw new InvalidOperationException("نتیجهٔ تصویری ذخیره‌شده در گره قدیمی معتبر نیست.");
                     var aiBytes=Convert.FromBase64String(node.AiResultPng); if(aiBytes.Length>ImageLoader.MaxFileBytes) throw new InvalidDataException("AI image is too large.");
                     using(var aiStream=new MemoryStream(aiBytes)) { var frame=BitmapDecoder.Create(aiStream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames[0]; if((long)frame.PixelWidth*frame.PixelHeight>DesignProcessor.MaxPixels) throw new InvalidDataException("AI image is too large."); frame.Freeze(); result=new(ModuleData.Image,frame); } break;
                 case ModuleKind.BlankDesign:
