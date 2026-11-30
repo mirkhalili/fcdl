@@ -48,9 +48,8 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     private string? projectPath, projectPassword;
     private bool openedWithRecovery;
     private UserPreferences preferences = new();
-    private string aiEndpoint="https://api.openai.com/v1/images/edits", aiModel="gpt-image-1";
     private string advisorEndpoint=AiDesignAdvisor.DefaultBaseUrl, advisorModel="";
-    private string? aiKey, advisorKey;
+    private string? advisorKey;
     private string? acceptedDrag;
     private readonly WeaveBank bank = new();
     private readonly WorkflowPresetStore workflowPresetStore = new();
@@ -66,8 +65,9 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         (ModuleKind.VectorDesign,"استودیو طراحی برداری","ویرایش مسیر و لایه"),
         (ModuleKind.MachineDefinition,"تعریف ماشین","پروفایل ماشین پروژه"),
         (ModuleKind.DesignIdentity,"شناسنامه طرح","مشخصات و یادداشت‌ها"),
-        (ModuleKind.AiEdit,"ویرایش تصویر هوشمند","تولید نسخهٔ تصویری با سرویس بیرونی"),
-        (ModuleKind.AiAdvisor,"مشاور هوشمند ژاکارد","پیشنهاد متنی با API سازگار با FCC"),
+        // Kept only to display and evaluate cached results in projects saved by older versions.
+        (ModuleKind.AiEdit,"خروجی تصویری ذخیره‌شده","سازگاری با پروژه‌های قدیمی؛ بدون درخواست شبکه"),
+        (ModuleKind.AiAdvisor,"مشاور هوشمند ژاکارد","پیشنهاد متنی با FCC محلی"),
         (ModuleKind.DesignEditor,"طراحی و ویرایش طرح","ویرایش پیکسلی و لایه‌ای"),
         (ModuleKind.Crop,"برش طرح","تنظیم قاب و راپورت"),
         (ModuleKind.Repeat,"راپورت‌بندی","تکرار و جابه‌جایی نقش"),
@@ -90,6 +90,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         (ModuleKind.ApplyMask,"اعمال ماسک","ترکیب ماسک و تصویر"),
         (ModuleKind.BlankDesign,"بوم طرح خالی","شروع طراحی از صفر")
     };
+    private static readonly (ModuleKind kind, string name, string subtitle)[] AvailableTypes = Types.Where(type=>type.kind!=ModuleKind.AiEdit).ToArray();
     private static (ModuleKind kind, string name, string subtitle) Spec(ModuleKind kind) => Types.Single(t => t.kind == kind);
     private static Brush Brush(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
     private static Brush ResourceBrush(string key) => (Brush)Application.Current.FindResource(key);
@@ -122,7 +123,6 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         AlertAnimations.Click+=(_,_)=>RenderSelection();
         preferences=UserPreferences.Load();
         foreach(string item in preferences.FavoriteModules) if(Enum.TryParse(item,out ModuleKind kind) && Enum.IsDefined(kind))favorites.Add(kind);
-        aiEndpoint=preferences.AiImageEndpoint; aiModel=preferences.AiImageModel;
         advisorEndpoint=preferences.AiAdvisorEndpoint; advisorModel=preferences.AiAdvisorModel;
         ThemeManager.Apply(preferences.Theme,false);
         RefreshWorkspaceToolIcons();
@@ -195,12 +195,12 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         Set(CheckUpdatesButton,"refresh");Set(RunRailButton,"run",true);Set(FitAllRailButton,"fit");Set(AddTextRailButton,"text");
         Set(AddFrameRailButton,"rect");Set(ArrangeRailButton,"grid");Set(PresetRailButton,"connect");
         Set(CustomPresetsRailButton,"favorites");Set(ClearAllRailButton,"delete");Set(ZoomOutRailButton,"zoom-out");
-        Set(ZoomInRailButton,"zoom-in");Set(DeleteRailButton,"delete");Set(LibraryRailButton,"layers");
+        Set(ZoomInRailButton,"zoom-in");Set(DeleteRailButton,"delete");Set(LibraryRailButton,"layers");Set(InspectorRailButton,"sliders");
         Set(SettingsRailButton,"settings");Set(HelpRailButton,"help");Set(AboutRailButton,"help");
         AlertAnimations.Content=StudioIconCatalog.CreateTool("warnings",19,ResourceBrush("IconGlyph"));
     }
     private void RefreshSettingsIcon() => RefreshWorkspaceToolIcons();
-    private void Settings_Click(object sender,RoutedEventArgs e) { if(busy)return; var window=new SettingsWindow(preferences,Types.Select(t=>(t.kind,t.name))) {Owner=this}; if(window.ShowDialog()==true) {preferences=window.Result;ThemeManager.Apply(preferences.Theme,true);BuildLibrary();} }
+    private void Settings_Click(object sender,RoutedEventArgs e) { if(busy)return; var window=new SettingsWindow(preferences,AvailableTypes.Select(t=>(t.kind,t.name))) {Owner=this}; if(window.ShowDialog()==true) {preferences=window.Result;ThemeManager.Apply(preferences.Theme,true);BuildLibrary();} }
     private void Guide_Click(object sender,RoutedEventArgs e) { if(!busy) new GraphGuideWindow {Owner=this}.ShowDialog(); }
     private async void CheckUpdates_Click(object sender,RoutedEventArgs e)
     {
@@ -209,7 +209,20 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         finally { if(IsLoaded)CheckUpdatesButton.IsEnabled=true; }
     }
     private void About_Click(object sender,RoutedEventArgs e) => new AboutWindow(false) {Owner=this}.ShowDialog();
-    private void LibraryToggle_Click(object sender,RoutedEventArgs e) { bool open=LibraryPanel.Visibility==Visibility.Visible; LibraryPanel.Visibility=open ? Visibility.Collapsed : Visibility.Visible; LibraryColumn.Width=new GridLength(open ? 0 : 300); ResizeGraphCanvasToContent(); }
+    private void LibraryToggle_Click(object sender,RoutedEventArgs e)
+    {
+        bool open=LibraryPanel.Visibility==Visibility.Visible;
+        LibraryPanel.Visibility=open ? Visibility.Collapsed : Visibility.Visible;
+        LibraryColumn.Width=new GridLength(open ? 0 : 300);
+        ResizeGraphCanvasToContent();
+    }
+    private void InspectorToggle_Click(object sender,RoutedEventArgs e)
+    {
+        bool open=InspectorPanel.Visibility==Visibility.Visible;
+        InspectorPanel.Visibility=open ? Visibility.Collapsed : Visibility.Visible;
+        InspectorColumn.Width=new GridLength(open ? 0 : 350);
+        ResizeGraphCanvasToContent();
+    }
     private void FitAll_Click(object sender,RoutedEventArgs e)
     {
         if(graph.Nodes.Count==0)return; double left=graph.Nodes.Min(n=>n.X), top=graph.Nodes.Min(n=>n.Y), right=graph.Nodes.Max(n=>n.X+NodeVisualWidth), bottom=graph.Nodes.Max(n=>n.Y+NodeDiameter);
@@ -240,15 +253,15 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         if(Math.Abs(WireLayer.Height-height)>.5)WireLayer.Height=height;
         if(Math.Abs(AnnotationLayer.Height-height)>.5)AnnotationLayer.Height=height;
     }
-    private void ConfigureAi()
+    private void ConfigureFcc()
     {
         var dialog=new Window
         {
-            Title="اتصال‌های هوش مصنوعی",
-            Width=720,
-            Height=760,
-            MinWidth=600,
-            MinHeight=580,
+            Title="اتصال هوش مصنوعی به FCC",
+            Width=640,
+            Height=650,
+            MinWidth=560,
+            MinHeight=520,
             Owner=this,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,
             FlowDirection=FlowDirection.RightToLeft
@@ -257,7 +270,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         dialog.SetResourceReference(ForegroundProperty,"PrimaryText");
         var root=new DockPanel {Margin=new Thickness(18)};
         var footer=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0)};
-        var save=new Button {Content="ذخیرهٔ اتصال‌ها",Padding=new Thickness(16,8,16,8),Margin=new Thickness(4),IsDefault=true};
+        var save=new Button {Content="ذخیرهٔ تنظیمات FCC",Padding=new Thickness(16,8,16,8),Margin=new Thickness(4),IsDefault=true};
         var cancel=new Button {Content="انصراف",Padding=new Thickness(16,8,16,8),Margin=new Thickness(4),IsCancel=true};
         footer.Children.Add(save);footer.Children.Add(cancel);DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var form=new StackPanel {Margin=new Thickness(2)};
@@ -277,34 +290,26 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             form.Children.Add(input);
         }
 
-        form.Children.Add(new TextBlock {Text="ویرایش تصویر با OpenAI",FontSize=16,FontWeight=FontWeights.Bold,Margin=new Thickness(4,5,4,3)});
-        form.Children.Add(Note("این مسیر خروجی تصویری می‌سازد و برای سرویس پولی طراحی شده است. در هر ارسال، پیش از شبکه رضایت جداگانه گرفته می‌شود."));
-        var imageEndpoint=TextField(aiEndpoint,true);AddField("نشانی کامل Images Edits (HTTPS)",imageEndpoint);
-        var imageModel=TextField(aiModel,true);AddField("شناسهٔ مدل",imageModel);
-        var imageKey=new PasswordBox {Padding=new Thickness(8,6,8,6),Margin=new Thickness(3,3,3,8),MinHeight=36,MaxLength=4096};
-        AddField("کلید این اجرا (خالی = متغیر OPENAI_API_KEY)",imageKey);
-        form.Children.Add(new Border {Height=1,Background=ResourceBrush("Border"),Margin=new Thickness(4,8,4,10)});
-
-        form.Children.Add(new TextBlock {Text="مشاور طراحی با FCC (OpenAI-compatible)",FontSize=16,FontWeight=FontWeights.Bold,Margin=new Thickness(4,5,4,3)});
-        form.Children.Add(Note("پیش‌فرض، FCC محلی روی همین رایانه است. اتصال از APIهای استاندارد مدل پیام استفاده می‌کند؛ FCC باید جداگانه نصب و اجرا شود. برای سرویس راه‌دور فقط HTTPS مجاز است."));
-        var advisorEndpointField=TextField(advisorEndpoint,true);AddField("نشانی پایهٔ API (معمولاً /v1)",advisorEndpointField);
+        form.Children.Add(new TextBlock {Text="مشاور طراحی ژاکارد · FCC محلی",FontSize=16,FontWeight=FontWeights.Bold,Margin=new Thickness(4,5,4,3)});
+        form.Children.Add(Note("این برنامه فقط به FCC در حال اجرا روی همین رایانه وصل می‌شود؛ FCC باید جداگانه نصب و اجرا شود. نشانی loopback محلی مجاز است و سرویس راه‌دور پذیرفته نمی‌شود."));
+        var advisorEndpointField=TextField(advisorEndpoint,true);AddField("نشانی پایهٔ FCC محلی (معمولاً /v1)",advisorEndpointField);
         var advisorModelField=new ComboBox {IsEditable=true,Text=advisorModel,FlowDirection=FlowDirection.LeftToRight,Padding=new Thickness(7),Margin=new Thickness(3,3,3,8),MinHeight=36};
         AddField("شناسهٔ مدل",advisorModelField);
         var advisorKeyField=new PasswordBox {Padding=new Thickness(8,6,8,6),Margin=new Thickness(3,3,3,8),MinHeight=36,MaxLength=4096};
-        AddField("کلید این اجرا (خالی = متغیر FCC_API_KEY یا سرویس محلی بدون کلید)",advisorKeyField);
+        AddField("کلید این اجرا (خالی = متغیر FCC_API_KEY یا FCC محلی بدون کلید)",advisorKeyField);
         var discoverRow=new DockPanel {FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(3,0,3,6)};
-        var discover=new Button {Content="خواندن فهرست مدل‌ها",Padding=new Thickness(12,6,12,6),MinHeight=34};
+        var discover=new Button {Content="خواندن فهرست مدل‌های FCC",Padding=new Thickness(12,6,12,6),MinHeight=34};
         var discoveryStatus=new TextBlock {Text="فهرست مدل‌ها فقط پس از درخواست شما خوانده می‌شود.",Foreground=ResourceBrush("Muted"),VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,8,0)};
         DockPanel.SetDock(discover,Dock.Right);discoverRow.Children.Add(discover);discoverRow.Children.Add(discoveryStatus);form.Children.Add(discoverRow);
         discover.Click+=async (_,_)=>
         {
-            discover.IsEnabled=false;discoveryStatus.Text="در حال دریافت فهرست مدل‌ها…";
+            discover.IsEnabled=false;discoveryStatus.Text="در حال دریافت فهرست مدل‌ها از FCC…";
             try
             {
                 var models=await AiDesignAdvisor.ListModelsAsync(advisorEndpointField.Text,SecretOrEnvironment(advisorKeyField,"FCC_API_KEY"));
                 advisorModelField.ItemsSource=models;
                 if(string.IsNullOrWhiteSpace(advisorModelField.Text) && models.Count>0)advisorModelField.Text=models[0];
-                discoveryStatus.Text=models.Count==0 ? "مدلی با قالب messages پیدا نشد؛ شناسه را دستی وارد کنید." : $"{models.Count} مدل در دسترس است.";
+                discoveryStatus.Text=models.Count==0 ? "مدلی در فهرست FCC پیدا نشد؛ شناسه را دستی وارد کنید." : $"{models.Count} مدل در دسترس است.";
             }
             catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
             {
@@ -312,29 +317,24 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             }
             finally {discover.IsEnabled=true;}
         };
-        form.Children.Add(Note("هر درخواست مشاور تصویر طرح را به نشانی انتخاب‌شده می‌فرستد. اگر FCC به provider ابری متصل باشد، provider نیز ممکن است تصویر و متن را دریافت کند؛ پیش از ارسال مسیر و سیاست دادهٔ آن را بررسی کنید. خروجی صرفاً پیشنهاد طراحی است، نه فایل ماشین یا تأیید سازگاری صنعتی."));
+        form.Children.Add(Note("تصویر فقط با تأیید جداگانه به FCC محلی فرستاده می‌شود. اگر خود FCC به provider ابری متصل باشد، آن provider ممکن است تصویر و متن را دریافت کند؛ سیاست داده و هزینهٔ FCC را بررسی کنید. خروجی صرفاً پیشنهاد طراحی است، نه فایل ماشین یا تأیید صنعتی."));
         var scroll=new ScrollViewer {Content=form,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         root.Children.Add(scroll);dialog.Content=root;
         save.Click+=(_,_)=>
         {
             try
             {
-                if(!Uri.TryCreate(imageEndpoint.Text.Trim(),UriKind.Absolute,out var imageUri) || imageUri.Scheme!=Uri.UriSchemeHttps || !string.IsNullOrEmpty(imageUri.UserInfo) || !string.IsNullOrEmpty(imageUri.Fragment) || string.IsNullOrWhiteSpace(imageModel.Text) || imageModel.Text.Length>100)
-                    throw new ArgumentException("نشانی HTTPS یا شناسهٔ مدل ویرایش تصویر معتبر نیست.");
-                string imageModelValue=imageModel.Text.Trim();
+                Uri endpoint=AiDesignAdvisor.ValidateBaseUrl(advisorEndpointField.Text);
                 string advisorModelValue=advisorModelField.Text.Trim();
                 if(advisorModelValue.Length>200)throw new ArgumentException("شناسهٔ مدل مشاور بیش از ۲۰۰ نویسه است.");
-                _=AiDesignAdvisor.ValidateBaseUrl(advisorEndpointField.Text);
-                aiEndpoint=imageUri.ToString();aiModel=imageModelValue;aiKey=string.IsNullOrWhiteSpace(imageKey.Password)?null:imageKey.Password;
-                advisorEndpoint=advisorEndpointField.Text.Trim().TrimEnd('/');advisorModel=advisorModelValue;advisorKey=string.IsNullOrWhiteSpace(advisorKeyField.Password)?null:advisorKeyField.Password;
-                preferences.AiImageEndpoint=aiEndpoint;preferences.AiImageModel=aiModel;
+                advisorEndpoint=endpoint.ToString();advisorModel=advisorModelValue;advisorKey=string.IsNullOrWhiteSpace(advisorKeyField.Password)?null:advisorKeyField.Password;
                 preferences.AiAdvisorEndpoint=advisorEndpoint;preferences.AiAdvisorModel=advisorModel;
                 preferences.Save();
                 dialog.DialogResult=true;
             }
             catch(Exception ex) when(ex is ArgumentException or IOException or UnauthorizedAccessException)
             {
-                StudioDialogs.Show(dialog,ex.Message,"تنظیم اتصال",MessageBoxButton.OK,MessageBoxImage.Warning);
+                StudioDialogs.Show(dialog,ex.Message,"تنظیم FCC",MessageBoxButton.OK,MessageBoxImage.Warning);
             }
         };
         dialog.ShowDialog();
@@ -350,7 +350,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
     {
         ModuleLibrary.Children.Clear();
         string query=ModuleSearchBox?.Text?.Trim() ?? "";
-        var visibleTypes=Types.Where(type=>!preferences.HiddenModules.Contains(type.kind.ToString()) &&
+        var visibleTypes=AvailableTypes.Where(type=>!preferences.HiddenModules.Contains(type.kind.ToString()) &&
             (query.Length==0 || type.name.Contains(query,StringComparison.CurrentCultureIgnoreCase) || type.subtitle.Contains(query,StringComparison.OrdinalIgnoreCase) || ModuleGroup(type.kind).Contains(query,StringComparison.CurrentCultureIgnoreCase))).ToArray();
         if(visibleTypes.Length==0)
         {
@@ -524,7 +524,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         favorite.Click+=(_,e)=>{e.Handled=true;ToggleFavorite(kind);};
         Panel.SetZIndex(favorite,2);surface.Children.Add(favorite);
 
-        if(kind is ModuleKind.AiEdit or ModuleKind.AiAdvisor)
+        if(kind==ModuleKind.AiAdvisor)
         {
             var configure=new Button
             {
@@ -532,10 +532,10 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 Style=(Style)FindResource("ModuleCornerButton"),
                 Width=26,Height=26,Margin=new Thickness(5),
                 HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,
-                ToolTip="تنظیم اتصال هوش مصنوعی"
+                ToolTip="تنظیم اتصال FCC"
             };
-            System.Windows.Automation.AutomationProperties.SetName(configure,"تنظیم اتصال هوش مصنوعی");
-            configure.Click+=(_,e)=>{e.Handled=true;if(!busy)ConfigureAi();};
+            System.Windows.Automation.AutomationProperties.SetName(configure,"تنظیم اتصال FCC");
+            configure.Click+=(_,e)=>{e.Handled=true;if(!busy)ConfigureFcc();};
             Panel.SetZIndex(configure,2);surface.Children.Add(configure);
         }
         tile.Child=surface;
@@ -584,8 +584,8 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             ModuleKind.VectorDesign => "استودیوی مستقل طراحی SVG را باز کنید؛ منحنی‌های بزیه و گره‌ها، لایه‌ها، شکل‌ها و خروجی PNG/SVG را ویرایش کنید.",
             ModuleKind.MachineDefinition => "تعداد زه و شروع طرح و پود را تعیین و خروجی را به ورودی ماشین پودگذاری وصل کنید. برند به تنهایی قالب و قطبیت دستگاه را مشخص نمی‌کند.",
             ModuleKind.DesignIdentity => "فیلدهای عنوان و متن دلخواه را وارد کرده و به گزارش متصل کنید.",
-            ModuleKind.AiEdit => "ویرایش تصویر فقط پس از تأیید به Images Edits سازگار با HTTPS فرستاده می‌شود. کلید در حافظهٔ اجراست؛ خروجی در پروژه جاسازی می‌شود.",
-            ModuleKind.AiAdvisor => "تصویر را به مشاور متنی OpenAI-compatible وصل کنید. پیش از ارسال رضایت می‌گیرد؛ پیش‌فرض FCC روی همین رایانه است. پیشنهاد، خروجی ماشین نیست و باید توسط طراح بازبینی شود.",
+            ModuleKind.AiEdit => "این گرهٔ قدیمی فقط برای نمایش نتیجهٔ ذخیره‌شده در پروژه‌های قبلی باقی مانده است؛ تولید تصویر بیرونی غیرفعال است. برای پیشنهاد تازه از مشاور FCC استفاده کنید.",
+            ModuleKind.AiAdvisor => "تصویر فقط پس از تأیید به FCC روی همین رایانه فرستاده می‌شود. پیشنهاد متنی است، خروجی ماشین نیست و باید توسط طراح بازبینی شود.",
             ModuleKind.AutoWeaves => "چند رنگ و چند بافت را انتخاب کنید؛ به ترتیب فهرست، جفت‌های یک‌به‌یک اختصاص می‌یابند و رنگ‌های باقی‌مانده نمایش داده می‌شوند.",
             ModuleKind.BlankDesign => "یک بوم رنگی با عرض و ارتفاع انتخابی بسازید و به ویرایشگر طرح وصل کنید.",
             ModuleKind.DesignEditor => "ویرایش پیکسلی با لایه، قلم، اشکال، انتخاب آزاد و مستطیلی، کپی، جابه‌جایی، کانتور و تصویر مرجع برای Tracing. با تغییر ورودی ویرایش باید دوباره تأیید شود.",
@@ -757,27 +757,35 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
             content.Children.Add(title);
 
             var portLayer = new Canvas { Width = NodeVisualWidth, Height = NodeDiameter, IsHitTestVisible = false };
+            void AddSocket(ModuleData data,WireSide side,int portIndex,int portCount)
+            {
+                var socket=new Ellipse
+                {
+                    Width=12,Height=12,
+                    Fill=Brush(SocketColor(data)),
+                    Stroke=ResourceBrush("Surface"),
+                    StrokeThickness=2,
+                    SnapsToDevicePixels=true
+                };
+                PositionPortSocket(socket,side,portIndex,portCount);
+                portLayer.Children.Add(socket);
+            }
             for (int portIndex = 0; portIndex < inputs.Length; portIndex++)
             {
                 var incoming=graph.Edges.Where(edge=>edge.To==node.Id && edge.Port==inputs[portIndex].Key).ToArray();
                 var sides=incoming.Length==0
                     ? new[]{WireSide.Left}
                     : incoming.Select(edge=>WireAttachmentFor(graph.Nodes.Single(candidate=>candidate.Id==edge.From),node,portIndex,inputs.Length).TargetSide).Distinct().ToArray();
-                foreach(var side in sides)
-                {
-                    var socket = new Ellipse
-                    {
-                        Width = 12,
-                        Height = 12,
-                        Fill = Brush(SocketColor(inputs[portIndex].Value)),
-                        Stroke = ResourceBrush("Surface"),
-                        StrokeThickness = 2,
-                        SnapsToDevicePixels = true
-                    };
-                    PositionPortSocket(socket,side,portIndex,inputs.Length);
-                    portLayer.Children.Add(socket);
-                }
+                foreach(var side in sides)AddSocket(inputs[portIndex].Value,side,portIndex,inputs.Length);
             }
+            var outgoing=graph.Edges.Where(edge=>edge.From==node.Id).ToArray();
+            foreach(var side in outgoing.Select(edge=>
+            {
+                var target=graph.Nodes.Single(candidate=>candidate.Id==edge.To);
+                var targetInputs=ModuleGraph.Inputs(target.Kind);
+                int targetPortIndex=targetInputs.Keys.ToList().IndexOf(edge.Port);
+                return WireAttachmentFor(node,target,targetPortIndex,targetInputs.Count).SourceSide;
+            }).Distinct())AddSocket(ModuleGraph.Output(node.Kind),side,0,1);
             var visual = new Grid { Width = NodeVisualWidth, Height = NodeDiameter };
             visual.Children.Add(content);
             visual.Children.Add(portLayer);
@@ -962,9 +970,8 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                         if(node.DesignFields.Count==0 || node.DesignFields.Any(f=>f is null || string.IsNullOrWhiteSpace(f.Title) || f.Title.Length>100 || f.Text is null || f.Text.Length>2000))settings="دست‌کم یک مشخصهٔ معتبر برای شناسنامه وارد کنید.";
                         break;
                     case ModuleKind.AiEdit:
-                        if(string.IsNullOrWhiteSpace(node.AiPrompt) || node.AiPrompt.Length>4000)settings="پرامپت معتبر وارد نشده است.";
-                        else if(string.IsNullOrWhiteSpace(node.AiResultPng) || node.AiInputHash is not {Length:64} || node.AiPromptHash!=AiImageEdit.PromptHash(node.AiPrompt) || !node.Configured)settings="تصویر و پرامپت را با تأیید کاربر ارسال و نتیجه را اعمال کنید.";
-                        else if(links.FirstOrDefault(e=>e.Port=="image") is { } aiInputEdge && results.TryGetValue(aiInputEdge.From,out var aiInputValue) && aiInputValue.Image is { } aiInputImage && node.AiInputHash!=ModuleExecutor.ImageFingerprint(aiInputImage))settings="تصویر ورودی تغییر کرده است؛ نتیجهٔ هوش مصنوعی را دوباره تولید و اعمال کنید.";
+                        if(string.IsNullOrWhiteSpace(node.AiResultPng) || node.AiInputHash is not {Length:64} || node.AiPromptHash!=ModuleGraph.LegacyAiPromptHash(node.AiPrompt) || !node.Configured)settings="این گرهٔ قدیمی نتیجهٔ تصویری ذخیره‌شده ندارد؛ برای پیشنهاد تازه از مشاور FCC استفاده کنید.";
+                        else if(links.FirstOrDefault(e=>e.Port=="image") is { } aiInputEdge && results.TryGetValue(aiInputEdge.From,out var aiInputValue) && aiInputValue.Image is { } aiInputImage && node.AiInputHash!=ModuleExecutor.ImageFingerprint(aiInputImage))settings="تصویر ورودی تغییر کرده است؛ نتیجهٔ ذخیره‌شده با ورودی فعلی سازگار نیست.";
                         break;
                     case ModuleKind.AiAdvisor:
                         if(string.IsNullOrWhiteSpace(node.AiAdvice) || node.AiAdviceInputHash is not {Length:64})settings="پیشنهاد را برای تصویر ورودی فعلی با اتصال FCC تولید کنید.";
@@ -1416,7 +1423,7 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         dialog.SetResourceReference(Window.BackgroundProperty,"Surface");dialog.SetResourceReference(Window.ForegroundProperty,"PrimaryText");
         var root=new DockPanel {Margin=new Thickness(16)};var note=new TextBlock {Text="ماژول سازگار را انتخاب کنید. تا تأیید تنظیمات، داده قبلی بدون تغییر عبور می‌کند. ماژول‌های چندورودی پس از اتصال ورودی‌های دیگر قابل تأییدند.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};DockPanel.SetDock(note,Dock.Top);root.Children.Add(note);
         var grid=new WrapPanel();root.Children.Add(new ScrollViewer {Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});dialog.Content=root;
-        foreach(var spec in Types) foreach(var port in graph.InsertionPorts(edge,spec.kind))
+        foreach(var spec in AvailableTypes) foreach(var port in graph.InsertionPorts(edge,spec.kind))
         {
             var icon=ModuleIcons.Create(spec.kind,36);
             var button=new Button {Content=icon,Width=68,Height=60,Margin=new Thickness(5),ToolTip=spec.name+" · ورودی "+PortName(port)};System.Windows.Automation.AutomationProperties.SetName(button,spec.name+" · "+PortName(port));
@@ -1660,9 +1667,9 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 for(int i=0;i<node.DesignFields.Count;i++) { int index=i; var f=node.DesignFields[i]; Field("عنوان",f.Title,s=>node.DesignFields[index]=node.DesignFields[index] with { Title=s }); Field("متن",f.Text,s=>node.DesignFields[index]=node.DesignFields[index] with { Text=s }); Button("حذف این فیلد",()=>{node.DesignFields.RemoveAt(index); Changed(); Inspect();}); }
                 Button("افزودن فیلد",()=>{if(node.DesignFields.Count>=50) {StudioDialogs.Show(this,"حداکثر ۵۰ فیلد مجاز است.");return;} node.DesignFields.Add(new DesignField("عنوان جدید", "")); Changed(); Inspect();}); break;
             case ModuleKind.AiAdvisor:
-                Category("مشاور هوشمند ژاکارد");
-                AddInspector(Note($"مدل فعلی: {(string.IsNullOrWhiteSpace(advisorModel)?"انتخاب نشده":advisorModel)}\nنشانی API: {advisorEndpoint}\nدر حالت پیش‌فرض تصویر به FCC محلی فرستاده می‌شود؛ FCC ممکن است آن را به provider انتخاب‌شده منتقل کند. هر ارسال نیازمند تأیید جداگانه است."));
-                Button("تنظیم endpoint و انتخاب مدل",ConfigureAi);
+                Category("مشاور هوشمند ژاکارد · FCC");
+                AddInspector(Note($"مدل فعلی: {(string.IsNullOrWhiteSpace(advisorModel)?"انتخاب نشده":advisorModel)}\nنشانی FCC محلی: {advisorEndpoint}\nتصویر فقط پس از تأیید به FCC روی همین رایانه فرستاده می‌شود. اگر FCC از provider ابری استفاده کند، ممکن است آن provider نیز داده را دریافت کند."));
+                Button("تنظیم FCC و انتخاب مدل",ConfigureFcc);
                 Button("تحلیل تصویر با FCC",async ()=>await GenerateAdvisorAsync(node));
                 if(!string.IsNullOrWhiteSpace(node.AiAdvice))
                 {
@@ -1673,12 +1680,9 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
                 AddInspector(Note("پیشنهاد در فایل پروژه ذخیره می‌شود و به گزارش متصل‌شده افزوده می‌شود؛ خروجی صرفاً راهنمای متنی است و ماشین‌آماده نیست."));
                 break;
             case ModuleKind.AiEdit:
-                Category("اطلاع‌رسانی و اتصال");
-                AddInspector(Note("ویرایش تصویر در هر ارسال پس از تأیید شما انجام می‌شود و ممکن است هزینه داشته باشد. کلید فقط در حافظهٔ اجرا/متغیر محیطی می‌ماند؛ تصویر و نتیجه در فایل پروژه جاسازی می‌شوند."));
-                Button("تنظیم اتصال‌های هوش مصنوعی",ConfigureAi);
-                Category("پرامپت و اجرا");
-                AddInspector(new TextBlock {Text="پرامپت ویرایش",FontSize=12,FontWeight=FontWeights.SemiBold,Foreground=ResourceBrush("Muted"),Margin=new Thickness(6,8,6,2)});
-                var promptField=new TextBox {Text=node.AiPrompt,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=120,MaxLength=4000,Padding=new Thickness(10),Margin=new Thickness(4),HorizontalAlignment=HorizontalAlignment.Stretch}; promptField.TextChanged+=(_,_)=>{node.AiPrompt=promptField.Text;Changed(node.Id);}; AddInspector(promptField); Button("ارسال تصویر و تولید نتیجه",async ()=>await GenerateAiAsync(node)); break;
+                Category("ماژول هوش مصنوعی قدیمی");
+                AddInspector(Note("ویرایش تصویر بیرونی در این نسخه حذف شده است. این گره فقط برای سازگاری با پروژه‌های قدیمی باقی مانده و در صورت داشتن نتیجهٔ معتبرِ ذخیره‌شده، آن را بدون درخواست شبکه نمایش می‌دهد. برای پیشنهاد جدید از ماژول مشاور FCC استفاده کنید."));
+                break;
             case ModuleKind.Repeat:
                 Category("راپورت و تکرار");
                 AddInspector(Note("خروجی مستطیلی و پیوسته است؛ بخش‌های بیرون قاب از سمت مقابل تکرار می‌شوند. ابعاد فرد با نصفِ رو به پایین جابه‌جا می‌شوند."));
@@ -1887,29 +1891,13 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         var owner=Window.GetWindow(Inspector) ?? this; var file=new OpenFileDialog { Filter="Machine profile (*.samm)|*.samm" }; if(file.ShowDialog(owner)!=true)return;
         try { var data=MachineProfile.Load(file.FileName); node.Machine=data.Setup; node.Manufacturer=data.Manufacturer; Changed(); Inspect(); } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) { ModuleErrors.Show(owner,ex); }
     }
-    private async Task GenerateAiAsync(ModuleNode node)
-    {
-        var owner=Window.GetWindow(Inspector) ?? this; string? key=aiKey ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY"); if(string.IsNullOrWhiteSpace(key)) { StudioDialogs.Show(owner,"ابتدا متغیر محیطی OPENAI_API_KEY را در ویندوز تنظیم و برنامه را دوباره اجرا کنید."); return; }
-        var edge=graph.Edges.SingleOrDefault(e=>e.To==node.Id && e.Port=="image"); if(edge is null) { StudioDialogs.Show(owner,"ابتدا ورودی تصویر را وصل کنید."); return; }
-        if(string.IsNullOrWhiteSpace(node.AiPrompt) || node.AiPrompt.Length>4000) { StudioDialogs.Show(owner,"پرامپت باید ۱ تا ۴۰۰۰ نویسه باشد."); return; }
-        if(StudioDialogs.Show(owner,$"تصویر و پرامپت همراه کلید به این سرویس ارسال می‌شوند: {aiEndpoint}\nممکن است هزینه داشته باشد. ادامه می‌دهید؟","ارسال داده",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes) return;
-        try
-        {
-            busy=true; Inspector.IsEnabled=false; GraphScroll.IsEnabled=ModuleLibrary.IsEnabled=false; Status.Text="در حال ارسال به OpenAI…";
-            var inputs=await Task.Run(()=>ModuleExecutor.Run(graph,edge.From)); var image=inputs[edge.From].Image ?? throw new InvalidOperationException("تصویر آماده نیست.");
-            string hash=await Task.Run(()=>ModuleExecutor.ImageFingerprint(image)); string png=await AiImageEdit.GenerateAsync(image,node.AiPrompt,key,endpoint:new Uri(aiEndpoint),model:aiModel);
-            node.AiResultPng=png; node.AiInputHash=hash; node.AiPromptHash=AiImageEdit.PromptHash(node.AiPrompt); Changed(); MergeResults(inputs); Status.Text="نتیجه دریافت شد؛ برای ثبت اعمال را بزنید.";
-        }
-        catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { ModuleErrors.Show(owner,ex); }
-        finally { busy=false; Inspector.IsEnabled=true; GraphScroll.IsEnabled=ModuleLibrary.IsEnabled=true; }
-    }
     private async Task GenerateAdvisorAsync(ModuleNode node)
     {
         var owner=Window.GetWindow(Inspector) ?? this;
         if(string.IsNullOrWhiteSpace(advisorModel))
         {
-            StudioDialogs.Show(owner,"ابتدا در تنظیم اتصال‌های هوش مصنوعی فهرست مدل FCC را بخوانید یا شناسهٔ مدل را وارد کنید.","مدل مشاور انتخاب نشده است",MessageBoxButton.OK,MessageBoxImage.Information);
-            ConfigureAi();
+            StudioDialogs.Show(owner,"ابتدا در تنظیم FCC فهرست مدل‌ها را بخوانید یا شناسهٔ مدل را وارد کنید.","مدل مشاور انتخاب نشده است",MessageBoxButton.OK,MessageBoxImage.Information);
+            ConfigureFcc();
             return;
         }
         var edge=graph.Edges.SingleOrDefault(e=>e.To==node.Id && e.Port=="image");
@@ -1919,8 +1907,8 @@ public partial class ModuleWindow : Wpf.Ui.Controls.FluentWindow
         catch(ArgumentException ex){ModuleErrors.Show(owner,ex);return;}
         string? key=advisorKey ?? Environment.GetEnvironmentVariable("FCC_API_KEY");
         var consent=StudioDialogs.Show(owner,
-            $"تصویر طرح به مشاور متنی در این نشانی ارسال می‌شود:{Environment.NewLine}{endpoint}{Environment.NewLine}{Environment.NewLine}اگر endpoint به FCC متصل باشد و FCC از provider راه‌دور استفاده کند، آن provider نیز ممکن است تصویر و متن را دریافت کند. سیاست داده و هزینه را بررسی کنید. ادامه می‌دهید؟",
-            "رضایت برای ارسال تصویر به مشاور AI",MessageBoxButton.YesNo,MessageBoxImage.Warning);
+            $"تصویر طرح به FCC محلی روی همین رایانه ارسال می‌شود:{Environment.NewLine}{endpoint}{Environment.NewLine}{Environment.NewLine}اگر FCC از provider ابری استفاده کند، آن provider نیز ممکن است تصویر و متن را دریافت کند. سیاست داده و هزینهٔ FCC را بررسی کنید. ادامه می‌دهید؟",
+            "رضایت برای ارسال تصویر به FCC",MessageBoxButton.YesNo,MessageBoxImage.Warning);
         if(consent!=MessageBoxResult.Yes)return;
         try
         {

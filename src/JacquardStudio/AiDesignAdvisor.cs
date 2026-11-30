@@ -7,11 +7,7 @@ using System.Windows.Media.Imaging;
 
 namespace JacquardStudio;
 
-/// <summary>
-/// Calls an OpenAI-compatible Chat Completions endpoint for human-reviewed textile-design advice.
-/// The default endpoint is the local FCC API; this client is an independent implementation and
-/// does not include or redistribute code from FCC.
-/// </summary>
+/// <summary>Calls the local FCC API for human-reviewed textile-design advice.</summary>
 public static class AiDesignAdvisor
 {
     public const string DefaultBaseUrl = "http://127.0.0.1:8082/v1";
@@ -28,8 +24,8 @@ public static class AiDesignAdvisor
             !string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.AbsolutePath) && uri.AbsolutePath.Contains("..", StringComparison.Ordinal))
             throw new ArgumentException("نشانی پایهٔ API معتبر نیست؛ از HTTPS یا نشانی محلی FCC استفاده کنید.");
 
-        if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
-            throw new ArgumentException("برای ارسال بدون TLS فقط نشانی loopback محلی مجاز است؛ سرویس راه‌دور باید HTTPS باشد.");
+        if (!uri.IsLoopback)
+            throw new ArgumentException("برای حفظ اتصال FCC-only، نشانی API باید روی همین رایانه باشد (localhost یا 127.0.0.1).");
 
         return new Uri(uri.GetLeftPart(UriPartial.Path).TrimEnd('/'), UriKind.Absolute);
     }

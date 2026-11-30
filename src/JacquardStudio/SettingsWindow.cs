@@ -17,8 +17,6 @@ public sealed class SettingsWindow : Window
             Theme = initial.Theme,
             HiddenModules = initial.HiddenModules.ToList(),
             FavoriteModules = initial.FavoriteModules.ToList(),
-            AiImageEndpoint = initial.AiImageEndpoint,
-            AiImageModel = initial.AiImageModel,
             AiAdvisorEndpoint = initial.AiAdvisorEndpoint,
             AiAdvisorModel = initial.AiAdvisorModel,
             TelemetryEnabled = initial.TelemetryEnabled,

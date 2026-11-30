@@ -167,7 +167,7 @@
                 <ColumnDefinition Width="62"/>
                 <ColumnDefinition x:Name="LibraryColumn" Width="300"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="350"/>
+                <ColumnDefinition x:Name="InspectorColumn" Width="350"/>
             </Grid.ColumnDefinitions>
 
             <Border x:Name="NavigationRail" Grid.Column="0" Background="{DynamicResource HeaderBackground}"
@@ -206,6 +206,7 @@
                                           ToolTip="چشمک هشدار را خاموش یا روشن کنید" AutomationProperties.Name="چشمک هشدار"/>
                             <Border Height="1" Width="38" Background="{DynamicResource Border}" Margin="4,6"/>
                             <Button x:Name="LibraryRailButton" Style="{StaticResource RailButton}" Content="▥" ToolTip="نمایش یا پنهان کردن کتابخانهٔ ماژول‌ها" AutomationProperties.Name="نمایش یا پنهان کردن فهرست ماژول‌ها" Click="LibraryToggle_Click"/>
+                            <Button x:Name="InspectorRailButton" Style="{StaticResource RailButton}" Content="☷" ToolTip="نمایش یا پنهان کردن بازرس" AutomationProperties.Name="نمایش یا پنهان کردن بازرس" Click="InspectorToggle_Click"/>
                             <Button x:Name="SettingsRailButton" Style="{StaticResource RailButton}" Content="⚙" ToolTip="تنظیمات" AutomationProperties.Name="تنظیمات" Click="Settings_Click"/>
                             <Button x:Name="HelpRailButton" Style="{StaticResource RailButton}" Content="?" ToolTip="راهنما" AutomationProperties.Name="راهنما" Click="Guide_Click"/>
                             <Button x:Name="AboutRailButton" Style="{StaticResource RailButton}" Content="i" ToolTip="دربارهٔ برنامه" AutomationProperties.Name="دربارهٔ برنامه" Click="About_Click"/>

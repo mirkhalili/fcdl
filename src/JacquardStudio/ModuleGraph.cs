@@ -80,6 +80,7 @@ public sealed class ModuleGraph
     public List<ModuleNode> Nodes { get; set; } = new();
     public List<GraphAnnotation> Annotations { get; set; } = new();
     public List<ModuleEdge> Edges { get; set; } = new();
+    public static string LegacyAiPromptHash(string prompt) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(prompt)));
     public static ModuleData Output(ModuleKind kind) => kind switch
     {
         ModuleKind.Load or ModuleKind.VectorLoad or ModuleKind.VectorDesign or ModuleKind.Resize or ModuleKind.Crop or ModuleKind.Repeat or ModuleKind.AiEdit or ModuleKind.SeamCheck or ModuleKind.Compare or ModuleKind.ExportData or ModuleKind.ApplyMask or ModuleKind.DesignEditor or ModuleKind.BlankDesign => ModuleData.Image,
@@ -275,7 +276,7 @@ public static class ModuleExecutor
                     result=new(ModuleData.Metadata,DesignFields:new[]{new DesignField("پیشنهاد مشاور هوشمند",node.AiAdvice)},QualityNotes:new[]{"این پیشنهاد متنی و کمکی است؛ خروجی ماشین، محاسبهٔ فنی یا تأیید صنعتی نیست."}); break;
                 case ModuleKind.AiEdit:
                     var aiInput=Input("image").Image!;
-                    if(string.IsNullOrEmpty(node.AiResultPng) || node.AiInputHash!=ImageFingerprint(aiInput) || node.AiPromptHash!=AiImageEdit.PromptHash(node.AiPrompt)) throw new InvalidOperationException("ابتدا تصویر و پرامپت را در ماژول هوش مصنوعی ارسال و نتیجه را تأیید کنید.");
+                    if(string.IsNullOrEmpty(node.AiResultPng) || node.AiInputHash!=ImageFingerprint(aiInput) || node.AiPromptHash!=ModuleGraph.LegacyAiPromptHash(node.AiPrompt)) throw new InvalidOperationException("نتیجهٔ تصویری ذخیره‌شده در گره قدیمی معتبر نیست.");
                     var aiBytes=Convert.FromBase64String(node.AiResultPng); if(aiBytes.Length>ImageLoader.MaxFileBytes) throw new InvalidDataException("AI image is too large.");
                     using(var aiStream=new MemoryStream(aiBytes)) { var frame=BitmapDecoder.Create(aiStream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames[0]; if((long)frame.PixelWidth*frame.PixelHeight>DesignProcessor.MaxPixels) throw new InvalidDataException("AI image is too large."); frame.Freeze(); result=new(ModuleData.Image,frame); } break;
                 case ModuleKind.BlankDesign:
