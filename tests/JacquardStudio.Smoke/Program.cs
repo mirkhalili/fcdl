@@ -1249,7 +1249,7 @@ internal static class Program
                 foreach(var pair in wires.Zip(candidateGraph.Edges))
                 {
                     var wire=pair.First;var edge=pair.Second;var points=FlattenWire(wire);var source=candidateGraph.Nodes.Single(node=>node.Id==edge.From);var target=candidateGraph.Nodes.Single(node=>node.Id==edge.To);
-                    if(points.Count<2 || !PointOnNodeShape(source,points[0]) || !PointOnNodeShape(target,points[^1]))return false;
+                    if(points.Count<2 || !PointOnNodeShape(source,points[0]) || !PointOnNodeShape(target,points[^1])){Console.WriteLine($"Wire endpoint check: {source.Kind}({source.X},{source.Y}) -> {target.Kind}({target.X},{target.Y}), points={points.Count}, start={points.FirstOrDefault()}, end={points.LastOrDefault()}");return false;}
                     for(int segment=1;segment<points.Count;segment++)
                     {
                         var start=points[segment-1];var end=points[segment];int steps=Math.Max(1,(int)Math.Ceiling((end-start).Length/4));
@@ -1258,14 +1258,14 @@ internal static class Program
                             var sample=start+(end-start)*((double)step/steps);
                             foreach(var node in candidateGraph.Nodes)
                             {
-                                if((node.Id==source.Id || node.Id==target.Id) ? InsideDescription(node,sample) : InsideNode(node,sample))return false;
+                                if((node.Id==source.Id || node.Id==target.Id) ? InsideDescription(node,sample) : InsideNode(node,sample)){Console.WriteLine($"Wire overlaps card: {source.Kind}({source.X},{source.Y}) -> {target.Kind}({target.X},{target.Y}) at ({sample.X:0.0},{sample.Y:0.0}), blocked={node.Kind}({node.X},{node.Y}), segment={start}->{end}");return false;}
                             }
                         }
                     }
                     int childIndex=wireLayer.Children.IndexOf(wire);if(childIndex<0 || wireLayer.Children[childIndex+1] is not System.Windows.Shapes.Path arrow || arrow.Data is not PathGeometry arrowGeometry)return false;
                     var arrowFigure=arrowGeometry.Figures.Single();var arrowLines=arrowFigure.Segments.OfType<LineSegment>().ToArray();if(arrowLines.Length!=2)return false;
                     var baseCenter=new Point((arrowLines[0].Point.X+arrowLines[1].Point.X)/2,(arrowLines[0].Point.Y+arrowLines[1].Point.Y)/2);var arrowDirection=arrowFigure.StartPoint-baseCenter;var pathDirection=points[^1]-points[^2];
-                    if((arrowFigure.StartPoint-points[^1]).Length>.1 || arrowDirection.X*pathDirection.X+arrowDirection.Y*pathDirection.Y<=0)return false;
+                    if((arrowFigure.StartPoint-points[^1]).Length>.1 || arrowDirection.X*pathDirection.X+arrowDirection.Y*pathDirection.Y<=0){Console.WriteLine($"Wire arrow check: {source.Kind}({source.X},{source.Y}) -> {target.Kind}({target.X},{target.Y}), arrow={arrowFigure.StartPoint}, end={points[^1]}, direction={arrowDirection}, path={pathDirection}");return false;}
                 }
                 return true;
             }
