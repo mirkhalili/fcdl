@@ -143,7 +143,7 @@ public static class AiDesignAdvisor
         using var response = await SendAsync(request, client, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(await ReadBoundedAsync(response, MaxResponseBytes, cancellationToken).ConfigureAwait(false));
-        JsonElement content;
+        JsonElement content = default;
         bool hasContent = false;
         if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("choices", out var choices) &&
             choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0 && choices[0].ValueKind == JsonValueKind.Object &&

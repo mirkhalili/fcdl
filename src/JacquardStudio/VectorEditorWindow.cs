@@ -1971,9 +1971,9 @@ public sealed class VectorEditorWindow : Window
         items = new List<(int LayerIndex, int ObjectIndex, VectorDesignObject Item)>();
         Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid id ? new[] { id } : Array.Empty<Guid>();
         if (ids.Length == 0) return false;
-        foreach (Guid id in ids)
+        foreach (Guid selectedId in ids)
         {
-            if (FindObject(id, out int layerIndex, out int objectIndex) is not { } item) continue;
+            if (FindObject(selectedId, out int layerIndex, out int objectIndex) is not { } item) continue;
             if (document.Layers[layerIndex].Locked)
             {
                 StudioDialogs.Show(this, $"برای {action} ابتدا لایهٔ قفل‌شدهٔ یکی از اشیای انتخاب‌شده را باز کنید.", "اشیای انتخاب‌شده");
@@ -2158,10 +2158,10 @@ public sealed class VectorEditorWindow : Window
 
     private void DeleteSelection()
     {
-        Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid id ? new[] { id } : Array.Empty<Guid>();
+        Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid singleId ? new[] { singleId } : Array.Empty<Guid>();
         if (ids.Length == 0) return;
-        foreach (Guid id in ids)
-            if (FindObject(id, out int layer, out _) is not null && document.Layers[layer].Locked)
+        foreach (Guid selectedId in ids)
+            if (FindObject(selectedId, out int layer, out _) is not null && document.Layers[layer].Locked)
             { StudioDialogs.Show(this, "یکی از لایه‌های انتخاب‌شده قفل است؛ ابتدا آن را باز کنید."); return; }
         Mutate(() =>
         {
@@ -2190,15 +2190,15 @@ public sealed class VectorEditorWindow : Window
             StudioDialogs.Show(this, "ضخامت دورخط باید بین صفر تا ۲۵۶ و شفافیت بین صفر تا ۱۰۰ باشد.", "رنگ و دورخط"); return;
         }
         fillValue = fillSwatch.Value; strokeValue = strokeSwatch.Value;
-        Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid id ? new[] { id } : Array.Empty<Guid>();
+        Guid[] ids = selectedObjectIds.Count > 0 ? selectedObjectIds.ToArray() : selectedObjectId is Guid singleId ? new[] { singleId } : Array.Empty<Guid>();
         if (ids.Length == 0) { UpdateStatus(); return; }
-        foreach (Guid id in ids)
-            if (FindObject(id, out int layerIndex, out _) is not null && document.Layers[layerIndex].Locked)
+        foreach (Guid selectedId in ids)
+            if (FindObject(selectedId, out int layerIndex, out _) is not null && document.Layers[layerIndex].Locked)
             { StudioDialogs.Show(this, "یکی از لایه‌های انتخاب‌شده قفل است.", "رنگ و دورخط"); return; }
         Mutate(() =>
         {
-            foreach (Guid id in ids)
-                if (FindObject(id, out _, out _) is { } item)
+            foreach (Guid itemId in ids)
+                if (FindObject(itemId, out _, out _) is { } item)
                 {
                     item.Fill = fillEnabled ? fillValue : "none"; item.Stroke = strokeEnabled ? strokeValue : "none";
                     item.StrokeWidth = width; item.Opacity = opacity / 100.0;
