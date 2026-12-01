@@ -36,8 +36,9 @@ openssl ecparam -name prime256v1 -genkey -noout -out "$JACQUARD_TEST_KEY"
 openssl pkey -in "$JACQUARD_TEST_KEY" -pubout -out "$JACQUARD_TEST_RELEASES/public.pem"
 cleanup_files=()
 trap 'if [[ -n "${server:-}" ]]; then kill "$server" 2>/dev/null || true; fi; rm -f "$config" "${cleanup_files[@]}"; rm -rf "$JACQUARD_TEST_RELEASES"' EXIT
-cat > "$config" <<'PHP'
-<?php return ['db_dsn'=>'mysql:host=127.0.0.1;dbname=jacquard_test;charset=utf8mb4','db_user'=>'root','db_password'=>'test-only-password','admin_username'=>'test-admin','admin_hash'=>password_hash('test-only-admin-password', PASSWORD_DEFAULT),'download_dir'=>getenv('JACQUARD_TEST_RELEASES'),'base_path'=>'','allow_local_http'=>true,'license_private_key'=>getenv('JACQUARD_TEST_KEY')];
+test_admin_hash=$(php -r 'echo password_hash("test-only-admin-password", PASSWORD_DEFAULT);')
+cat > "$config" <<PHP
+<?php return ['db_dsn'=>'mysql:host=127.0.0.1;dbname=jacquard_test;charset=utf8mb4','db_user'=>'root','db_password'=>'test-only-password','admin_username'=>'test-admin','admin_hash'=>'$test_admin_hash','download_dir'=>getenv('JACQUARD_TEST_RELEASES'),'base_path'=>'','allow_local_http'=>true,'license_private_key'=>getenv('JACQUARD_TEST_KEY')];
 PHP
 export JACQUARD_CONFIG="$config"
 php -S 127.0.0.1:18999 -t website/public >/tmp/jacquard-php.log 2>&1 & server=$!
