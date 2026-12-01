@@ -175,7 +175,7 @@ curl -fsS -b "$cookies" http://127.0.0.1:18999/releases.php > "$html"
 grep -q 'ورود مدیر لازم است' "$html"
 curl -fsS -b "$cookies" -c "$cookies" -X POST -d "csrf=$csrf&action=login&username=test-admin&password=test-only-admin-password" http://127.0.0.1:18999/admin.php -o /dev/null
 curl -fsS -b "$cookies" http://127.0.0.1:18999/admin.php > "$html"
-grep -q 'مدیریت انتشار' "$html"
+grep -q 'انتشار نسخه' "$html"
 grep -q 'کاربران پنل' "$html";grep -q 'محتوای سایت' "$html";grep -q 'دستگاه‌ها' "$html"
 [[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_test -e "SELECT role FROM admin_users WHERE username='test-admin'") == owner ]]
 ! grep -q 'انتشار نسخهٔ تازه' "$html"
