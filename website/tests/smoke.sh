@@ -246,7 +246,7 @@ PYTEST
 content_body=$'<script>alert(1)</script>\nدرود از smoke test'
 curl -fsS -b "$editor_cookies" -c "$editor_cookies" -F "csrf=$editor_csrf" -F 'action=save_content' \
   -F 'page_key=home' -F 'title=Smoke CMS block' -F 'summary=Public smoke summary' \
-  -F "body=$content_body" -F 'link_label=Module guide' -F 'link_url=modules.php' \
+  --form-string "body=$content_body" -F 'link_label=Module guide' -F 'link_url=modules.php' \
   -F 'sort_order=9' -F 'is_published=1' -F "image_file=@$image_file;filename=guide.png" \
   http://127.0.0.1:18999/admin-content.php -o /dev/null
 content_id=$(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_test -e "SELECT id FROM site_content WHERE title='Smoke CMS block'")
