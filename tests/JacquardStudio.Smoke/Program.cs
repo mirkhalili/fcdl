@@ -1214,7 +1214,7 @@ internal static class Program
                 if(shape is System.Windows.Shapes.Ellipse)
                 {
                     double rx=shape.Width/2,ry=shape.Height/2;
-                    return Math.Abs((local.X*local.X)/(rx*rx)+(local.Y*local.Y)/(ry*ry)-1)<.02;
+                    return Math.Abs(((local.X-rx)*(local.X-rx))/(rx*rx)+((local.Y-ry)*(local.Y-ry))/(ry*ry)-1)<.02;
                 }
                 if(shape is System.Windows.Shapes.Polygon polygon)
                 {
@@ -1307,6 +1307,8 @@ internal static class Program
             var polygonGraph=new ModuleGraph();var polygonSourceA=polygonGraph.Add(ModuleKind.Load,7800,100);var polygonSourceB=polygonGraph.Add(ModuleKind.Load,7800,430);var polygonTarget=polygonGraph.Add(ModuleKind.Compare,8250,265);polygonGraph.Connect(polygonSourceA.Id,polygonTarget.Id,"first");polygonGraph.Connect(polygonSourceB.Id,polygonTarget.Id,"second");
             graphField.SetValue(moduleWindow,polygonGraph);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);
             Check(WiresAvoidCards(polygonGraph) && ConnectionsUseVisibleSockets(polygonGraph) && VisibleWires().Length==2 && nodeShapes[polygonTarget.Id] is System.Windows.Shapes.Polygon,"both inputs of a polygon comparison node terminate on its sloped geometric outline and have aligned visible sockets");
+            var wireLabels=wireLayer.Children.OfType<System.Windows.Controls.Border>().Where(border=>Equals(border.Tag,"wire-label")).ToArray();
+            Check(wireLabels.Length==2 && wireLabels.Select(border=>((System.Windows.Controls.TextBlock)border.Child).Text).ToHashSet(StringComparer.Ordinal).SetEquals(new[]{"اول","دوم"}) && wireLabels.All(label=>{var bounds=new Rect(System.Windows.Controls.Canvas.GetLeft(label),System.Windows.Controls.Canvas.GetTop(label),label.DesiredSize.Width,label.DesiredSize.Height);return !polygonGraph.Nodes.Any(node=>bounds.IntersectsWith(new Rect(node.X,node.Y,258,124)));}),"multi-input connectors show readable port names beside their uninterrupted routes without covering nodes");
             graphField.SetValue(moduleWindow,moduleGraph);selectedModuleField.SetValue(moduleWindow,visualNode.Id);typeof(ModuleWindow).GetMethod("RenderGraph",moduleFlags)!.Invoke(moduleWindow,null);nodeVisual=(System.Windows.Controls.Border)nodeLayer.Children[0];sourceShape=nodeShapes[visualNode.Id];
             Check(moduleWindow.Icon is not null,"workspace window uses the new Jacquard executable icon");
             Check(moduleWindow.FindName("WorkspaceEmblem") is null,"the legacy oversized SAM watermark is absent from the canvas");
