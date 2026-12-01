@@ -7,6 +7,9 @@ header('X-Frame-Options: DENY');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
 header('Cache-Control: no-cache');
 require_once __DIR__ . '/_lib/site-layout.php';
+require_once __DIR__ . '/_lib/content-store.php';
+$homeContentBlocks=jacquard_published_site_content('home');
+$escape=static fn(?string $value):string=>htmlspecialchars($value??'',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
 ?><!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -128,6 +131,7 @@ require_once __DIR__ . '/_lib/site-layout.php';
           <span class="feature-tags">نمای پارچه · خروجی تصویری</span>
         </article>
       </div>
+      <a class="feature-catalog-link" href="modules.php"><span class="feature-catalog-icon" aria-hidden="true">↙</span><span><strong>آشنایی کامل با ماژول‌ها</strong><small>ورودی، خروجی، مراحل استفاده و محدودیت هر ابزار را ببینید.</small></span><span class="feature-catalog-arrow" aria-hidden="true">←</span></a>
     </section>
 
     <section class="workflow-section" id="workflow" aria-labelledby="workflow-title">
@@ -144,6 +148,14 @@ require_once __DIR__ . '/_lib/site-layout.php';
         <li><span class="step-icon"><img src="assets/icons/report.svg" alt=""></span><div><strong>۴. گزارش و بازبینی نهایی</strong><p>گزارش بگیرید و هر خروجی ماشین را جداگانه روی دستگاه تأیید کنید.</p></div></li>
       </ol>
     </section>
+
+    <?php if ($homeContentBlocks): ?>
+    <section class="cms-public-section section" aria-labelledby="home-content-title"><div class="section-heading"><div><span class="eyebrow">از مدیران استودیو</span><h2 id="home-content-title">یادداشت‌ها و مطالب تازه</h2></div><p>راهنماها و به‌روزرسانی‌های منتشرشده برای کاربران.</p></div><div class="cms-public-grid">
+      <?php foreach ($homeContentBlocks as $block): ?>
+      <article class="cms-public-card"><?php if ($block['image_path']): ?><img src="<?= $escape($block['image_path']) ?>" alt="<?= $escape($block['title']) ?>" loading="lazy"><?php endif; ?><div><h3><?= $escape($block['title']) ?></h3><?php if ($block['summary'] !== ''): ?><p class="cms-public-summary"><?= $escape($block['summary']) ?></p><?php endif; ?><p><?= nl2br($escape($block['body'])) ?></p><?php if ($block['link_url'] !== ''): ?><a class="text-link" href="<?= $escape($block['link_url']) ?>"><?= $escape($block['link_label'] ?: 'اطلاعات بیشتر') ?> <span aria-hidden="true">←</span></a><?php endif; ?></div></article>
+      <?php endforeach; ?>
+    </div></section>
+    <?php endif; ?>
 
     <section class="user-section section" id="users" aria-labelledby="users-title">
       <div class="user-panel-art" aria-hidden="true">

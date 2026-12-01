@@ -39,7 +39,11 @@ jobs:
           required = {
               'THIRD-PARTY-NOTICES.md', 'INSTALL.md', 'public/index.php',
               'public/latest.php', 'public/download-info.php', 'public/releases.php',
-              'public/user-center.php', 'public/assets/home.js', 'public/assets/style.css',
+              'public/user-center.php', 'public/modules.php', 'public/admin-content.php',
+              'public/admin-users.php', 'public/admin-customers.php',
+              'private/migrate-040-to-041.sql', 'public/_lib/module-catalog.php',
+              'public/_lib/admin-auth.php', 'public/_lib/content-store.php',
+              'public/assets/home.js', 'public/assets/modules.js', 'public/assets/admin.js', 'public/assets/style.css',
               'public/assets/jacquard-mark.svg',
               'public/assets/banners/jacquard-weave-banner.jpg',
               'public/assets/banners/vector-design-banner.jpg',

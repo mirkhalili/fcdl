@@ -10,7 +10,7 @@ $raw=file_get_contents('php://input',false,null,0,8193);if(strlen($raw)>8192)rep
 $data=json_decode($raw,true,16);if(!is_array($data))reply(400,['error'=>'json']);
 $id=$data['installationId'] ?? ''; $secret=$data['secret'] ?? ''; $device=$data['device'] ?? '';
 if(!is_string($id) || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$id) || !is_string($secret) || !preg_match('/^[a-f0-9]{64}$/D',$secret) || !is_string($device) || !preg_match('/^[A-F0-9]{64}$/D',$device))reply(400,['error'=>'identity']);
-function field(array $input,string $key,int $max): string { $v=$input[$key] ?? ''; if(!is_string($v) || strlen($v)>$max || preg_match('/[\x00-\x1f\x7f]/',$v) || !preg_match('//u',$v))reply(400,['error'=>'field']);return trim($v); }
+function field(array $input,string $key,int $max): string { $v=$input[$key] ?? ''; if(!is_string($v) || jacquard_utf8_length($v)>$max || preg_match('/[\x00-\x1f\x7f]/',$v) || !preg_match('//u',$v))reply(400,['error'=>'field']);return trim($v); }
 $version=field($data,'appVersion',50);$os=field($data,'osVersion',150);$cpu=field($data,'cpuModel',160);$machine=field($data,'machineName',100);
 $name=field($data,'customerName',120);$phone=field($data,'phone',60);$city=field($data,'city',100);$manual=field($data,'manualToken',4096);
 $protocol=$data['licenseProtocol'] ?? 1;

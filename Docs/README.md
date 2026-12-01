@@ -43,3 +43,4 @@
 - [Stage 25: palette region selection, sorting, locks and PNG export](33-stage-25.md)
 - [Stage 26: modular workspace and migration status](34-stage-26.md)
 - [Stage 32: vector design studio and Bézier curves](40-stage-32.md)
+- [Stage 33: module catalog, in-app guide, administration, CMS, and release workflow](41-stage-33.md)

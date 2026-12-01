@@ -4,24 +4,26 @@
 
 ## دانلودها و نسخه‌ها
 
-فایل‌های انتشار در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases) نگهداری می‌شوند. نگارش در حال آماده‌سازی **v051.1.1.2** است (نسخهٔ عددی ویندوز `51.1.1.2`). پس از موفقیت build، Smoke و آزمون نصب/ارتقای Windows، workflow فایل‌های انتشار را در نشانی نسخه قرار می‌دهد.
+فایل‌های انتشار در [GitHub Releases](https://github.com/mirkhalili/fcdl/releases) نگهداری می‌شوند. نگارش در حال آماده‌سازی **v052.1.1.3** است (نسخهٔ عددی فایل‌های ویندوز `52.1.1.3`). پس از موفقیت build، آزمون Smoke و آزمون نصب/ارتقای Windows، workflow همهٔ دارایی‌ها را در صفحهٔ همین نگارش منتشر می‌کند.
 
 | مورد | دریافت مستقیم |
 |---|---|
-| صفحهٔ انتشار v051 | [Jacquard Studio v051.1.1.2](https://github.com/mirkhalili/fcdl/releases/tag/v051.1.1.2) |
-| نصب‌کنندهٔ ویندوز | [دانلود JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/JacquardStudio-Setup.exe) |
-| بستهٔ سایت و پنل | [دانلود ZIP وب‌سایت](https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/JacquardStudio-website-updated.zip) |
-| نسخه و چک‌سام‌های نصب‌کننده | [version.txt](https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/version.txt) · [MD5.txt](https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/MD5.txt) · [SHA256.txt](https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/SHA256.txt) |
-| نصب‌کنندهٔ آخرین انتشار پایدار | [دانلود JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Setup.exe) |
-| وب‌سایت و پنل آخرین انتشار پایدار | [بستهٔ سایت (ZIP)](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-website-updated.zip) |
-| ابزار صدور لایسنس | [License Issuer برای ویندوز](https://github.com/mirkhalili/fcdl/releases/latest/download/Jacquard-LicenseIssuer.exe) |
-| نشان Jacquard Studio | [PNG آخرین انتشار پایدار](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Mark.png) · [SVG منبع](src/JacquardStudio/Assets/Studio/jacquard-mark.svg) |
+| صفحهٔ انتشار و همهٔ فایل‌های v052 | [Jacquard Studio v052.1.1.3](https://github.com/mirkhalili/fcdl/releases/tag/v052.1.1.3) |
+| نصب‌کنندهٔ ویندوز | [JacquardStudio-Setup.exe](https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/JacquardStudio-Setup.exe) |
+| بستهٔ کامل وب‌سایت و پنل | [JacquardStudio-website-updated.zip](https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/JacquardStudio-website-updated.zip) |
+| شمارهٔ نسخه | [version.txt](https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/version.txt) |
+| MD5 نصب‌کننده | [MD5.txt](https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/MD5.txt) |
+| SHA-256 نصب‌کننده | [SHA256.txt](https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/SHA256.txt) |
+| ابزار صدور لایسنس ویندوز | [Jacquard-LicenseIssuer.exe](https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/Jacquard-LicenseIssuer.exe) |
+| نشان برنامه | [JacquardStudio-Mark.png](https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/JacquardStudio-Mark.png) · [SVG منبع](src/JacquardStudio/Assets/Studio/jacquard-mark.svg) |
+| آخرین نصب‌کنندهٔ پایدار | [دانلود نسخهٔ پایدار](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-Setup.exe) |
+| آخرین بستهٔ پایدار سایت | [دانلود ZIP وب‌سایت](https://github.com/mirkhalili/fcdl/releases/latest/download/JacquardStudio-website-updated.zip) |
 
 برای دریافت همهٔ فایل‌ها و نسخه‌های پیشین، به صفحهٔ [Releases](https://github.com/mirkhalili/fcdl/releases) بروید. آرشیو کد منبع نیز در هر انتشار GitHub موجود است. فایل وب‌سایت روی هاست جداگانه مستقر می‌شود و نیازمند پیکربندی کلیدهای خصوصی همان هاست است.
 
 این پروژه برای طراحی یک نرم‌افزار دسکتاپ ویندوزی با رابط کاربری حرفه‌ای، فارسی و انگلیسی آغاز شده است. هدف نهایی آن، فراهم‌کردن مسیر تبدیل دوطرفه بین تصاویر **TIFF / BMP** و فایل‌های مورد استفاده کنترلرهای ژاکارد، همراه با بررسی تنظیمات، پیش‌نمایش و گزارش تبدیل است.
 
-> **بهبودهای نسخهٔ ۵۱:** مسیرهای اتصال ماژول‌ها اولویت را به مسیرهای زاویه‌دارِ دورزنندهٔ کارت‌ها می‌دهند و در گراف‌های چندورودی، برچسب فارسی ورودی را در جایی خوانا کنار مسیر نشان می‌دهند. سوکت‌ها روی مرز شکل هندسی نود می‌مانند و مسیر، سرپیکان و کنترل درج اتصال بدون پوشاندن متن کارت‌ها حفظ می‌شوند. پنل‌های کتابخانه و بازرس هرکدام مستقل از نوار کناری پنهان و دوباره باز می‌شوند. تجربهٔ هوش مصنوعی فقط به FCC محلی محدود است؛ پرامپت قابل‌تنظیم است و مشاور بدون تصویر هم کار می‌کند، درحالی‌که اتصال تصویر اختیاری می‌ماند. ارسال هر درخواست به FCC با تأیید کاربر انجام می‌شود و خروجی آن پیشنهاد متنی است، نه فایل ماشین یا تأیید صنعتی. نسخهٔ درخواستی `v051.1.1.2` در حال انتشار است؛ نشانی‌ها در [صفحهٔ انتشار](https://github.com/mirkhalili/fcdl/releases/tag/v051.1.1.2) و [نصب‌کننده](https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/JacquardStudio-Setup.exe) پس از موفقیت بررسی‌ها فعال می‌شوند. هیچ نسخه یا خروجی‌ای برای سازگاری صنعتی تأیید نشده و استقرار وب‌سایت روی هاست جداگانه انجام می‌شود؛ جزئیات در [یادداشت انتشار و فضای کار](Docs/WORKSPACE-SITE-UPDATE.md) آمده است.
+> **بهبودهای نسخهٔ ۵۲:** استودیوی برداری ابزارهای گره و منحنی بزیه، اشیا و لایه‌ها، تقارن، راپورت، بافت پارچه، جداسازی رنگ و پیش‌نمایش موکاپ دارد؛ خروجی SVG/PNG جای فایل ماشین را نمی‌گیرد. راهنمای آفلاین برنامه جست‌وجو و نمودارهای شماتیک دارد و سایت کاتالوگ ۳۴ ورودی ماژول، حساب‌های نقش‌محور پنل، پرونده‌های مشتری/دستگاه و CMS محدود و escape‌شده را ارائه می‌کند. فرم انتشار سایت MD5 را از فایل checksum می‌خواند و با نصب‌کننده تطبیق می‌دهد. نگارش درخواستی `v052.1.1.3` (نسخهٔ عددی ویندوز `52.1.1.3`) پس از موفقیت CI و build در [صفحهٔ انتشار و همهٔ فایل‌ها](https://github.com/mirkhalili/fcdl/releases/tag/v052.1.1.3) قرار می‌گیرد. هیچ نسخه یا خروجی‌ای برای سازگاری صنعتی تأیید نشده و استقرار وب‌سایت روی هاست همچنان جداگانه انجام می‌شود؛ جزئیات در [یادداشت انتشار و فضای کار](Docs/WORKSPACE-SITE-UPDATE.md) آمده است.
 
 ## مسئله‌ای که حل می‌کنیم
 
@@ -95,6 +97,7 @@ JC4، JC5 و JC6 نام کنترلر هستند و لزوماً پسوند فا�
 | [مرحله بیست‌ودوم توسعه](Docs/30-stage-22.md) | بافت‌های استاندارد و سه حالت شبیه‌سازی |
 | [مرحله بیست‌وسوم توسعه](Docs/31-stage-23.md) | شبیه‌سازی هندسی نخ و انتخاب رنگ تصویری |
 | [تغییرات فضای کار و سایت](Docs/WORKSPACE-SITE-UPDATE.md) | وضعیت رابط، بارگذاری تصاویر، رضایت‌های فعال‌سازی، جداسازی انتشار و آزمون‌های لازم |
+| [راهنمای ماژول‌ها و پنل سایت](Docs/41-stage-33.md) | رفتار واقعی ۳۴ ماژول، راهنمای درون برنامه، نقش‌های مدیریت، مشتریان، CMS و مهاجرت سایت |
 | [استاندارد QAVNS](Docs/QAVNS.md) | شیوه شماره‌گذاری نسخه‌ها |
 | [چک‌لیست اطلاعات مورد نیاز](Docs/08-discovery-checklist.md) | اطلاعات دستگاه و نمونه‌های لازم برای شروع |
 
@@ -104,13 +107,13 @@ JC4، JC5 و JC6 نام کنترلر هستند و لزوماً پسوند فا�
 
 ## راه‌اندازی و مشارکت
 
-کد و دستور ساخت در [مستند مرحله اول](Docs/09-stage-01.md) و بخشی از قابلیت‌های محیط ماژولی در [یادداشت مرحله ۳۱](Docs/39-stage-31.md) آمده‌اند. نگارش درخواستی این شاخه `v051.1.1.2` است؛ [صفحهٔ انتشار](https://github.com/mirkhalili/fcdl/releases/tag/v051.1.1.2) و [نصب‌کنندهٔ مستقیم](https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/JacquardStudio-Setup.exe) پس از موفقیت Windows build، Smoke و آزمون نصب/ارتقا در دسترس خواهند بود. هیچ خروجی‌ای برای تولید صنعتی تأیید نشده است. مجوز پروژه هنوز تعیین نشده است.
+کد و دستور ساخت در [مستند مرحله اول](Docs/09-stage-01.md) و قابلیت‌های محیط ماژولی در [یادداشت مرحله ۳۱](Docs/39-stage-31.md) آمده‌اند. نگارش درخواستی این شاخه `v052.1.1.3` است؛ [صفحهٔ انتشار و همهٔ دارایی‌ها](https://github.com/mirkhalili/fcdl/releases/tag/v052.1.1.3) پس از موفقیت Windows build، Smoke و آزمون نصب/ارتقا در همان نشانی قرار می‌گیرند. هیچ خروجی‌ای برای تولید صنعتی تأیید نشده است. مجوز پروژه هنوز تعیین نشده است.
 
 برای انتخاب اولین مسیر صنعتی، به **مدل دقیق کنترلر و نسخه آن** و در صورت امکان **فایل تصویر و فایل ماشین متناظر که قبلاً روی همان دستگاه پذیرفته شده است** نیاز داریم. نمونه‌های محرمانه بدون اجازه در مخزن قرار نمی‌گیرند.
 
 ### نسخهٔ کاری
 
-نگارش درخواستی این شاخه `051.1.1.2` در `version.txt` ثبت می‌شود؛ صفر ابتدای RSN برای قالب سه‌رقمی QAVNS است و نسخهٔ عددی فایل‌های ویندوز `51.1.1.2` است. صفحهٔ [انتشار v051](https://github.com/mirkhalili/fcdl/releases/tag/v051.1.1.2) پس از موفقیت build و آزمون‌ها مرجع دریافت دارایی‌های این نسخه خواهد بود.
+نگارش درخواستی این شاخه `052.1.1.3` در `version.txt` ثبت می‌شود؛ صفر ابتدای RSN برای قالب سه‌رقمی QAVNS است و نسخهٔ عددی فایل‌های ویندوز `52.1.1.3` است. صفحهٔ [انتشار v052](https://github.com/mirkhalili/fcdl/releases/tag/v052.1.1.3) پس از موفقیت build و آزمون‌ها مرجع دریافت همهٔ دارایی‌های این نسخه خواهد بود.
 
 ### یادداشت‌های پیش‌نمایش تاریخی
 

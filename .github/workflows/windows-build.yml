@@ -166,7 +166,7 @@ jobs:
           $site = Join-Path $env:RUNNER_TEMP 'JacquardStudio-website'
           New-Item -ItemType Directory -Force -Path "$site/public", "$site/private", "$site/tools" | Out-Null
           Copy-Item 'website/public/*' "$site/public" -Recurse
-          Copy-Item 'website/private/config.example.php', 'website/private/schema.sql', 'website/private/migrate-038-to-039.sql', 'website/private/migrate-039-to-040.sql' "$site/private"
+          Copy-Item 'website/private/config.example.php', 'website/private/schema.sql', 'website/private/migrate-038-to-039.sql', 'website/private/migrate-039-to-040.sql', 'website/private/migrate-040-to-041.sql' "$site/private"
           Copy-Item 'website/tools/*' "$site/tools" -Recurse
           Copy-Item 'website/راهنمای-نصب.md' "$site/INSTALL.md"
           Copy-Item 'Docs/THIRD-PARTY-NOTICES.md' "$site/THIRD-PARTY-NOTICES.md"
@@ -175,7 +175,7 @@ jobs:
           $websiteArchive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "$release/JacquardStudio-website-updated.zip"))
           try {
             $websiteEntries = @($websiteArchive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-            foreach ($required in @('INSTALL.md', 'public/index.php', 'public/latest.php', 'public/download-info.php', 'public/releases.php', 'public/user-center.php', 'public/assets/banners/jacquard-weave-banner.jpg', 'tools/reset-admin-password.php', 'tools/admin-hash-generator.html', 'tools/vendor/bcrypt.min.js', 'tools/vendor/LICENSE.txt')) {
+            foreach ($required in @('INSTALL.md', 'public/index.php', 'public/latest.php', 'public/download-info.php', 'public/releases.php', 'public/user-center.php', 'public/modules.php', 'public/admin-content.php', 'public/admin-users.php', 'public/admin-customers.php', 'public/_lib/admin-auth.php', 'public/_lib/content-store.php', 'public/_lib/module-catalog.php', 'public/assets/modules.js', 'public/assets/admin.js', 'private/migrate-040-to-041.sql', 'public/assets/banners/jacquard-weave-banner.jpg', 'tools/reset-admin-password.php', 'tools/admin-hash-generator.html', 'tools/vendor/bcrypt.min.js', 'tools/vendor/LICENSE.txt')) {
               if ($websiteEntries -notcontains $required) { throw "Website release archive is missing $required" }
             }
           } finally { $websiteArchive.Dispose() }
@@ -207,38 +207,41 @@ jobs:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           body: |
-            ## Jacquard Studio `051.1.1.2`
+            ## Jacquard Studio `052.1.1.3`
 
-            این نگارش با شمارهٔ درخواستی `51.1.1.2` منتشر می‌شود. Windows CI ساخت، آزمون Smoke، تولید نصب‌کننده و آزمون نصب/ارتقا را اجرا می‌کند؛ آزمون‌های PHP/API وب در workflow شاخهٔ جداگانه اجرا می‌شوند.
+            نگارش QAVNS `052.1.1.3` با نسخهٔ عددی Windows `52.1.1.3`. Windows CI ساخت، Smoke، نصب‌کننده و نصب/ارتقای per-user را بررسی می‌کند؛ آزمون‌های PHP/API وب در workflow جدا اجرا می‌شوند.
 
-            ### مسیرهای اتصال ماژول‌ها
-            - مسیریاب ابتدا مسیرهای گوشه‌گرد و زاویه‌دارِ بدون برخورد با کارت‌ها را بررسی می‌کند؛ خطوط از مبدأ تا مقصد کامل‌اند و به مرز هندسی سوکت‌ها می‌رسند.
-            - پیکان هر خط به ورودی مقصد اشاره می‌کند؛ دکمهٔ درج از خط فاصله دارد و کارت‌های واسط مسیر را نمی‌پوشانند.
-            - در گراف چندورودی، برچسب فارسی نام ورودی کنار خط قرار می‌گیرد، اگر فضای امن و خوانا موجود باشد؛ نام ورودی در راهنمای hover خط نیز در دسترس است.
-            - پنل کتابخانه و بازرس مستقل از هم از نوار کناری پنهان و دوباره باز می‌شوند.
+            ### استودیوی طراحی برداری
+            - ابزارهای انتخاب چندگانه، گره و منحنی بزیه، شکل‌ها، مارپیچ، مهر موتیف، متن، قطره‌چکان و جابه‌جایی بوم اضافه/گسترش یافته‌اند.
+            - اشیا و لایه‌ها، راپورت‌های Grid/Half-Drop/Brick/Mirror، تقارن آینه‌ای/چرخشی، بافت پارچه، جداسازی رنگ و پیش‌نمایش موکاپ پشتیبانی می‌شوند.
+            - SVG/PNG خروجی تصویری/برداری است و فایل ماشین یا تأیید سازگاری کنترلر نیست؛ تصویر مرجع ردیابی در SVG جاسازی نمی‌شود.
 
-            ### هوش مصنوعی فقط با FCC
-            - تنظیم و ارسال مستقیم به سرویس تصویری ثالث حذف شده است؛ ماژول موجود فقط با FCC محلی ارتباط می‌گیرد.
-            - ارسال تصویر به FCC نیازمند رضایت کاربر است؛ اگر FCC از provider ابری استفاده کند، آن provider ممکن است تصویر و متن را دریافت کند.
-            - گرهٔ تصویری نسخه‌های قبلی فقط برای نمایش نتیجهٔ ذخیره‌شده در پروژه حفظ شده و درخواست شبکه ندارد. پیشنهاد متنی FCC فایل ماشین یا تأیید صنعتی نیست.
+            ### راهنمای برنامه و ماژول‌ها
+            - راهنمای آفلاین برنامه جست‌وجو و نمودارهای شماتیک دارد؛ `Docs/41-stage-33.md` رفتار کاتالوگ ۳۴ موردی و محدودیت‌های واقعی را ثبت می‌کند.
+            - سایت، جست‌وجو/فیلتر ماژول‌ها و شرح ورودی/خروجی، گام‌ها و محدودیت هر ماژول را ارائه می‌کند.
 
-            ### فایل‌های برنامه و سایت
-            - [صفحهٔ انتشار و همهٔ دارایی‌ها](https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }})
+            ### پنل سایت و انتشار
+            - نقش‌ها: مالک همهٔ دسترسی‌ها و مدیریت حساب‌ها؛ مدیر دستگاه/مشتری/انتشار/محتوا؛ ویراستار فقط محتوا.
+            - CMS فقط متن escapeشده، لینک امن و تصویر محدود می‌پذیرد. migration افزایشی `migrate-040-to-041.sql` را فقط پس از پشتیبان‌گیری و تأیید schema نسخهٔ ۰۴۰، یک‌بار اجرا کنید.
+            - فرم انتشار وب فایل `MD5.txt` را می‌گیرد (MD5 خام یا سطر `md5sum`)، با نصب‌کننده تطبیق می‌دهد و SHA-256/اندازه را محاسبه می‌کند. checksum امضای دیجیتال ناشر نیست.
+
+            ### صفحهٔ انتشار و همهٔ فایل‌ها
+            - [صفحهٔ انتشار و فهرست کامل دارایی‌ها](https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }})
             - [نصب‌کنندهٔ ویندوز](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/JacquardStudio-Setup.exe)
             - [بستهٔ کامل وب‌سایت و پنل (ZIP)](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/JacquardStudio-website-updated.zip)
-            - فایل‌های `version.txt`، `MD5.txt` و `SHA256.txt` در فهرست دارایی‌های همین انتشار هستند.
+            - [version.txt](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/version.txt)
+            - [MD5.txt](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/MD5.txt)
+            - [SHA256.txt](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/SHA256.txt)
+            - [ابزار صدور لایسنس ویندوز](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Jacquard-LicenseIssuer.exe)
+            - [نشان Jacquard Studio (PNG)](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/JacquardStudio-Mark.png)
 
-            خروجی‌های ژاکارد برای تولید صنعتی تأیید نشده‌اند. اگر FCC از provider راه‌دور استفاده کند، ممکن است تصویر و متن به آن provider فرستاده شود؛ پیش از استفاده سیاست داده و هزینه را بررسی کنید. استقرار سایت روی هاست cPanel جداگانه و دستی است.
+            فایل‌های خروجی برای تولید صنعتی یا سازگاری با کنترلر خاص تأیید نشده‌اند. نصب و ارتقای وب‌سایت روی cPanel جداگانه و دستی است؛ قبل از جایگزینی فایل‌ها پشتیبان بگیرید و `private/config.php`، کلیدها و پایگاه دادهٔ زنده را overwrite نکنید.
 
-            ### نصب یا به‌روزرسانی سایت با cPanel، بدون Shell/SSH
-            1. ZIP را روی رایانه دریافت و استخراج کنید. در File Manager، فقط محتویات `public/` را به پوشهٔ سایت (معمولاً `public_html/app/`) منتقل کنید.
-            2. پیش از جایگزینی، پشتیبان بگیرید. `private/config.php` باید بیرون از `public_html` بماند؛ فایل پیکربندی زنده را overwrite نکنید.
-            3. پوشهٔ `tools/` را به `public_html` آپلود نکنید. ابزار hash فقط روی رایانه و به‌شکل محلی اجرا می‌شود.
-
-            ### بازنشانی رمز مدیر در cPanel
-            1. فایل `tools/admin-hash-generator.html` را محلی در مرورگر باز کنید؛ پوشهٔ `tools/vendor/` را کنار آن نگه دارید. رمز را دوبار وارد و hash را بسازید. رمز حداقل ۱۴ نویسهٔ UTF-8 و حداکثر ۷۲ بایت باشد.
-            2. در cPanel → File Manager، از config خصوصی بیرون وب‌روت پشتیبان بگیرید و فقط مقدار `admin_hash` را با hash جایگزین کنید. نقل‌قول‌ها را حفظ کنید؛ مقدار با `$2y$12$` شروع می‌شود.
-            3. فایل را ذخیره و ورود به `admin.php` را آزمایش کنید. رمز را در چت نفرستید و سطح دسترسی را `777` نکنید.
+            ### استقرار بستهٔ سایت با cPanel، بدون Shell/SSH
+            1. ZIP را دریافت و استخراج کنید. در File Manager فقط محتویات `public/` را به پوشهٔ سایت (معمولاً `public_html/app/`) منتقل کنید.
+            2. پوشهٔ `private/` در بسته شامل نمونه پیکربندی، schema و migrationهاست؛ آن را به web root منتقل نکنید. فایل `private/config.php` زنده باید بیرون `public_html` بماند و overwrite نشود.
+            3. `migrate-040-to-041.sql` را فقط برای پایگاه ۰۴۰، پس از پشتیبان‌گیری و دقیقاً یک‌بار اجرا کنید. پایگاه نسخهٔ ۰۴۱ آن را دوباره لازم ندارد.
+            4. پوشهٔ `tools/` را به `public_html` آپلود نکنید. ابزار ساخت hash رمز مدیر را فقط به‌صورت محلی اجرا کنید؛ رمز را در چت نفرستید و سطح دسترسی را `777` نکنید.
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true

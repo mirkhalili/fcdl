@@ -4,31 +4,40 @@ require __DIR__.'/_lib/bootstrap.php';
 require_once __DIR__.'/_lib/release.php';
 require_once __DIR__.'/_lib/jalali.php';
 require_once __DIR__.'/_lib/site-layout.php';
+require_once __DIR__.'/_lib/admin-auth.php';
 start_admin_session($config);
 header('Cache-Control: no-store');
 
 $error='';
 $message=is_string($_SESSION['release_notice'] ?? null) ? $_SESSION['release_notice'] : '';
 unset($_SESSION['release_notice']);
-$logged=!empty($_SESSION['admin']);
+$account=jacquard_admin_current($db,$config);$logged=$account!==null;
+if($logged && !jacquard_admin_can($account,'releases')) {http_response_code(403);exit('Forbidden.');}
 
 if($_SERVER['REQUEST_METHOD']==='POST') {
  if(!isset($_POST['csrf']) || !is_string($_POST['csrf']) || !hash_equals($_SESSION['csrf'],$_POST['csrf'])) {http_response_code(403);exit('Invalid request.');}
  $action=$_POST['action'] ?? '';
- if($action==='logout' && $logged) {$_SESSION=[];session_destroy();header('Location: admin.php');exit;}
- if($action!=='upload' || !$logged) {http_response_code(403);exit('Forbidden.');}
+ if($action==='logout' && $logged) {jacquard_admin_forget_session();header('Location: admin.php');exit;}
+ if($action!=='upload' || !jacquard_admin_can($account,'releases')) {http_response_code(403);exit('Forbidden.');}
 
  $file=$_FILES['installer'] ?? null;
  $versionFile=$_FILES['version_file'] ?? null;
- $md5=$_POST['md5'] ?? '';
+ $md5Upload=$_FILES['md5_file'] ?? null;
+ $md5='';
  $dir=jacquard_release_directory($config,$configPath);
  if(!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK || !isset($file['tmp_name'],$file['size']) || !is_string($file['tmp_name']) || !is_int($file['size']) || !is_uploaded_file($file['tmp_name']) || $file['size']<1024 || $file['size']>200*1024*1024) {
   $error='بارگذاری ناموفق بود؛ فایل EXE باید حداکثر ۲۰۰ مگابایت و در محدوده تنظیمات PHP باشد.';
  } elseif(!is_array($versionFile) || ($versionFile['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK || !isset($versionFile['tmp_name'],$versionFile['size']) || !is_string($versionFile['tmp_name']) || !is_int($versionFile['size']) || !is_uploaded_file($versionFile['tmp_name']) || $versionFile['size']<1 || $versionFile['size']>128) {
   $error='فایل version.txt معتبر را نیز بارگذاری کنید؛ اندازه آن باید حداکثر ۱۲۸ بایت باشد.';
- } elseif(!is_string($md5) || preg_match('/\A[a-f0-9]{32}\z/iD',trim($md5))!==1) {
-  $error='MD5 باید دقیقاً ۳۲ رقم شانزده‌شانزدهی باشد.';
+ } elseif(!is_array($md5Upload) || ($md5Upload['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK || !isset($md5Upload['tmp_name'],$md5Upload['size']) || !is_string($md5Upload['tmp_name']) || !is_int($md5Upload['size']) || !is_uploaded_file($md5Upload['tmp_name']) || $md5Upload['size']<1 || $md5Upload['size']>4096) {
+  $error='فایل MD5.txt را بارگذاری کنید؛ فایل باید حداکثر ۴ کیلوبایت باشد.';
  } else {
+  $md5Contents=file_get_contents($md5Upload['tmp_name']);
+  $md5Text=is_string($md5Contents) ? trim(str_replace("\xEF\xBB\xBF",'', $md5Contents)) : '';
+  if(preg_match('/\A([a-f0-9]{32})(?:[ \t]+\*?[^\r\n]{1,255})?\z/iD',$md5Text,$md5Match)!==1) $error='محتوای فایل checksum باید یک MD5 با ۳۲ رقم باشد (متن خام یا قالب md5sum).';
+  else $md5=strtolower($md5Match[1]);
+ }
+ if(!$error) {
   $stream=fopen($file['tmp_name'],'rb');
   $magic=$stream ? fread($stream,2) : false;
   if($stream)fclose($stream);
@@ -80,6 +89,7 @@ $releaseDate=$release ? jacquard_format_jalali_date($release['published_at'],tru
 </head>
 <body><div class="site-shell admin-shell">
 <?php jacquard_site_header('release',$logged,is_string($_SESSION['csrf']??null)?$_SESSION['csrf']:null); ?>
+<?php if($logged)jacquard_admin_menu('releases',$account);?>
 <main class="admin-main release-admin-main">
 <?php if(!$logged):?>
  <div class="login-card"><span class="eyebrow">بخش انتشار</span><h1>ورود مدیر لازم است.</h1><p>انتشار فایل از مدیریت مشتریان جداست و فقط پس از ورود مدیر در دسترس قرار می‌گیرد.</p><a class="button button-primary" href="admin.php">ورود به پنل مدیریت ←</a></div>
@@ -89,7 +99,7 @@ $releaseDate=$release ? jacquard_format_jalali_date($release['published_at'],tru
  <?php if($error):?><p class="alert"><?=esc($error)?></p><?php endif;?>
  <section class="table-card release-card">
   <div class="table-heading"><div><span class="eyebrow">صفحهٔ عمومی دانلود</span><h2>انتشار نسخهٔ تازه</h2></div><a href="download-info.php">پیش‌نمایش صفحهٔ دانلود ↙</a></div>
-  <p>فایل نصب EXE (حداکثر ۲۰۰ مگابایت)، فایل <code>version.txt</code> همان ساخت و MD5 فایل نصب را بارگذاری کنید. سایت اندازه، MD5 و SHA-256 را بررسی می‌کند و فایل را بیرون وب‌روت نگه می‌دارد. checksum به‌تنهایی امضای ناشر نیست. پس از انتشار، نشانی پایدار <a href="latest.php"><code>latest.php</code></a> همیشه به مشخصات نسخهٔ فعال هدایت می‌شود و برای کاربران قابل‌اشتراک‌گذاری است.</p>
+  <p>فایل نصب EXE (حداکثر ۲۰۰ مگابایت)، فایل <code>version.txt</code> همان ساخت و فایل <code>MD5.txt</code> نصب‌کننده را بارگذاری کنید. سایت محتوای checksum را با فایل نصب تطبیق می‌دهد، SHA-256 و اندازه را محاسبه می‌کند و نصب‌کننده را بیرون وب‌روت نگه می‌دارد. checksum به‌تنهایی امضای ناشر نیست. پس از انتشار، نشانی پایدار <a href="latest.php"><code>latest.php</code></a> همیشه به مشخصات نسخهٔ فعال هدایت می‌شود و برای کاربران قابل‌اشتراک‌گذاری است.</p>
   <?php if($release):?>
    <div class="release-current"><strong>نسخهٔ فعال: <bdi><?=esc($release['version'])?></bdi></strong><span>نام فایل: <code dir="ltr"><?=esc($release['filename'])?></code></span><span>MD5: <code dir="ltr"><?=esc($release['md5'])?></code></span><span>به‌روزرسانی (شمسی، UTC): <bdi><?=esc($releaseDate)?></bdi></span></div>
   <?php else:?>
@@ -99,12 +109,12 @@ $releaseDate=$release ? jacquard_format_jalali_date($release['published_at'],tru
    <input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><input type="hidden" name="action" value="upload">
    <label class="upload-field"><span>فایل نصب برنامه <small>EXE · حداکثر ۲۰۰ مگابایت</small></span><input type="file" name="installer" accept=".exe,application/vnd.microsoft.portable-executable" required></label>
    <label class="upload-field"><span>فایل نسخه <small>version.txt · حداکثر ۱۲۸ بایت</small></span><input type="file" name="version_file" accept=".txt,text/plain" required></label>
-   <label class="upload-field md5-field"><span>MD5 فایل نصب <small>۳۲ رقم شانزده‌شانزدهی</small></span><input type="text" name="md5" dir="ltr" inputmode="text" autocomplete="off" spellcheck="false" pattern="[A-Fa-f0-9]{32}" minlength="32" maxlength="32" placeholder="MD5 installer" required></label>
+   <label class="upload-field md5-field"><span>فایل checksum نصب‌کننده <small>MD5.txt · فقط یک checksum با ۳۲ رقم (خام یا قالب md5sum)</small></span><input type="file" name="md5_file" accept=".txt,text/plain" required></label>
    <button class="button button-primary" type="submit">بررسی و انتشار نسخه <span>↙</span></button>
   </form>
  </section>
  <section class="release-help"><h2>پس از انتشار چه می‌شود؟</h2><ol><li>صفحهٔ عمومی نام فایل، نسخه، تاریخ انتشار و MD5 را نشان می‌دهد.</li><li>پیوند دریافت مستقیم همان نصب‌کننده را از <code>download.php</code> می‌گیرد.</li><li>نسخهٔ قبلی تا ثبت موفق manifest جدید دست‌نخورده می‌ماند.</li></ol></section>
- <section class="release-help"><h2>بستهٔ وب‌سایت و cPanel</h2><p>بستهٔ سایت نسخهٔ <bdi>051.1.1.2</bdi> شامل فایل‌های عمومی وب‌سایت، راهنمای نصب و ابزار آفلاین ساخت hash رمز مدیر است؛ فایل پیکربندی زندهٔ <code>private/config.php</code> در آن نیست.</p><p><a href="https://github.com/mirkhalili/fcdl/releases/download/v051.1.1.2/JacquardStudio-website-updated.zip" rel="noopener">دانلود بستهٔ وب‌سایت از انتشار v051 ↙</a></p><ol><li>ZIP را روی رایانه دریافت و استخراج کنید؛ در cPanel → File Manager، فقط محتویات <code>public/</code> را به پوشهٔ سایت (معمولاً <code>public_html/app/</code>) منتقل کنید.</li><li>پیش از جایگزینی فایل‌ها پشتیبان بگیرید؛ <code>private/config.php</code> را بیرون وب‌روت نگه دارید و آن را overwrite نکنید. پوشهٔ <code>tools/</code> را به <code>public_html</code> آپلود نکنید.</li><li>برای بازنشانی رمز، فایل <code>tools/admin-hash-generator.html</code> را محلی باز کنید؛ فایل‌های همراهش را کنارش نگه دارید، رمز تازه را دوبار وارد و hash را بسازید. این کار آفلاین است.</li><li>در File Manager از config خصوصی نسخهٔ پشتیبان بگیرید و فقط مقدار <code>admin_hash</code> را با hash کپی‌شده (شروع‌شونده با <code>$2y$12$</code>) جایگزین کنید؛ نقل‌قول‌ها را نگه دارید، ذخیره کنید و ورود مدیر را آزمایش کنید.</li></ol><p>رمز یا hash را در چت نفرستید، ابزار را به وب‌روت منتقل نکنید و مجوز فایل را روی <code>777</code> نگذارید.</p></section>
+ <section class="release-help"><h2>بستهٔ وب‌سایت و cPanel</h2><p><a href="https://github.com/mirkhalili/fcdl/releases/tag/v052.1.1.3" rel="noopener">صفحهٔ انتشار v052 و فهرست همهٔ فایل‌ها ↗</a></p><p>بستهٔ سایت نسخهٔ <bdi>052.1.1.3</bdi> شامل فایل‌های عمومی وب‌سایت، راهنمای نصب و ابزار آفلاین ساخت hash رمز مدیر است؛ فایل پیکربندی زندهٔ <code>private/config.php</code> در آن نیست.</p><p><a href="https://github.com/mirkhalili/fcdl/releases/download/v052.1.1.3/JacquardStudio-website-updated.zip" rel="noopener">دانلود بستهٔ وب‌سایت از انتشار v052 ↙</a></p><ol><li>ZIP را روی رایانه دریافت و استخراج کنید؛ در cPanel → File Manager، فقط محتویات <code>public/</code> را به پوشهٔ سایت (معمولاً <code>public_html/app/</code>) منتقل کنید.</li><li>پیش از جایگزینی فایل‌ها پشتیبان بگیرید؛ <code>private/config.php</code> را بیرون وب‌روت نگه دارید و آن را overwrite نکنید. پوشهٔ <code>tools/</code> را به <code>public_html</code> آپلود نکنید.</li><li>برای بازنشانی رمز، فایل <code>tools/admin-hash-generator.html</code> را محلی باز کنید؛ فایل‌های همراهش را کنارش نگه دارید، رمز تازه را دوبار وارد و hash را بسازید. این کار آفلاین است.</li><li>در File Manager از config خصوصی نسخهٔ پشتیبان بگیرید و فقط مقدار <code>admin_hash</code> را با hash کپی‌شده (شروع‌شونده با <code>$2y$12$</code>) جایگزین کنید؛ نقل‌قول‌ها را نگه دارید، ذخیره کنید و ورود مدیر را آزمایش کنید.</li></ol><p>رمز یا hash را در چت نفرستید، ابزار را به وب‌روت منتقل نکنید و مجوز فایل را روی <code>777</code> نگذارید.</p></section>
 <?php endif;?>
 </main>
 <?php jacquard_site_footer(); ?>

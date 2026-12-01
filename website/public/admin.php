@@ -3,21 +3,25 @@ declare(strict_types=1);
 require __DIR__.'/_lib/bootstrap.php';
 require_once __DIR__.'/_lib/jalali.php';
 require_once __DIR__.'/_lib/site-layout.php';
+require_once __DIR__.'/_lib/admin-auth.php';
 start_admin_session($config);
 header('Cache-Control: no-store');
 $error='';$message='';
+$account=jacquard_admin_current($db,$config);$logged=$account!==null;
 if($_SERVER['REQUEST_METHOD']==='POST') {
  if (!isset($_POST['csrf']) || !is_string($_POST['csrf']) || !hash_equals($_SESSION['csrf'],$_POST['csrf'])) {http_response_code(403);exit('Invalid request.');}
  $action=$_POST['action'] ?? '';
  if($action==='login') {
+  $username=$_POST['username'] ?? null;$password=$_POST['password'] ?? null;
   if(!limit($db,'login:'.hash('sha256',ip()),8,900))$error='تعداد تلاش‌ها بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.';
-  elseif(!is_string($_POST['username'] ?? null) || strlen($_POST['username'])>128 || !hash_equals((string)($config['admin_username'] ?? 'admin'),$_POST['username']) || !is_string($_POST['password'] ?? null) || strlen($_POST['password'])>1024 || !password_verify($_POST['password'],$config['admin_hash'])) $error='ورود ناموفق بود.';
-  else {session_regenerate_id(true);$_SESSION['admin']=true;$_SESSION['csrf']=bin2hex(random_bytes(32));header('Location: admin.php');exit;}
- } elseif($action==='logout' && !empty($_SESSION['admin'])) {$_SESSION=[];session_destroy();header('Location: admin.php');exit;}
- elseif($action==='save_device' && !empty($_SESSION['admin'])) {
+  elseif(!is_string($username) || !is_string($password))$error='ورود ناموفق بود.';
+  else {$authenticated=jacquard_admin_authenticate($db,$config,$username,$password);if($authenticated===null)$error='ورود ناموفق بود.';else {jacquard_admin_begin_session($authenticated,$config);$destination=$authenticated['role']==='editor'?'admin-content.php':'admin.php';header('Location: '.$destination);exit;}}
+ } elseif($action==='logout' && $logged) {jacquard_admin_forget_session();header('Location: admin.php');exit;}
+ elseif(in_array($action,['save_device','delete_device'],true) && !jacquard_admin_can($account,'devices')) {http_response_code(403);exit('Forbidden.');}
+ elseif($action==='save_device' && $logged) {
   $device=$_POST['device'] ?? ''; $status=$_POST['status'] ?? ''; $date=$_POST['expiry'] ?? '';
   if(!is_string($device) || !preg_match('/^[A-F0-9]{64}$/D',$device) || !in_array($status,['pending','approved','blocked'],true) || !is_string($date) || strlen($date)>32) {http_response_code(400);exit('Invalid request.');}
-  $values=[];foreach(['customer_name'=>120,'phone'=>60,'city'=>100,'notes'=>500] as $field=>$max){$v=$_POST[$field] ?? '';if(!is_string($v) || strlen($v)>$max || preg_match('/[\x00-\x1f\x7f]/',$v) || !preg_match('//u',$v)){http_response_code(400);exit('Invalid field.');}$values[]=trim($v);}
+  $values=[];foreach(['customer_name'=>120,'phone'=>60,'city'=>100,'notes'=>500] as $field=>$max){$v=$_POST[$field] ?? '';if(!is_string($v) || jacquard_utf8_length($v)>$max || preg_match('/[\x00-\x1f\x7f]/',$v) || !preg_match('//u',$v)){http_response_code(400);exit('Invalid field.');}$values[]=trim($v);}
   $expiry=null;if($date!==''){$gregorianDate=jacquard_parse_jalali_date($date);$d=$gregorianDate===null?false:DateTimeImmutable::createFromFormat('!Y-m-d',$gregorianDate,new DateTimeZone('UTC'));if(!$d || $d->format('Y-m-d')!==$gregorianDate){http_response_code(400);exit('Invalid Jalali date.');}$expiry=$d->modify('+1 day')->format('Y-m-d H:i:s');}
   $code=$_POST['activation_code'] ?? '';if(!is_string($code) || strlen($code)>4096){http_response_code(400);exit('Invalid code.');}$code=trim($code);if($code!=='' && $status==='pending')$status='approved';
   $s=$db->prepare('SELECT status,activation_code FROM devices WHERE device_hash=?');$s->execute([$device]);$existing=$s->fetch(PDO::FETCH_ASSOC);
@@ -26,13 +30,14 @@ if($_SERVER['REQUEST_METHOD']==='POST') {
   elseif($status==='approved' && $code==='' && empty($existing['activation_code'])){$error='برای فعال‌سازی، کد فعال‌سازی را وارد کنید.';}
   elseif($status==='approved' && $expiry===null){$error='برای فعال‌سازی، تاریخ پایان اعتبار را تعیین کنید.';}
   else {$s=$db->prepare('UPDATE devices SET status=?,expires_at=?,customer_name=?,phone=?,city=?,notes=?,activation_code=? WHERE device_hash=?');$s->execute([$status,$expiry,...$values,$code!==''?$code:$existing['activation_code'],$device]);$message='اطلاعات ذخیره شد. کد در برنامه کاربر بررسی خواهد شد.';}
- } elseif($action==='delete_device' && !empty($_SESSION['admin'])) {
+ } elseif($action==='delete_device' && $logged) {
   $device=$_POST['device'] ?? '';if(!is_string($device) || !preg_match('/^[A-F0-9]{64}$/D',$device)){http_response_code(400);exit('Invalid request.');}
   $s=$db->prepare('DELETE FROM devices WHERE device_hash=?');$s->execute([$device]);$message='دستگاه، نصب‌ها و تاریخچه آن حذف شد. مجوز آفلاین فقط تا پایان مهلت موجود معتبر می‌ماند.';
  }
 
 }
-$logged=!empty($_SESSION['admin']);$items=[];$stats=['total'=>0,'approved'=>0,'pending'=>0,'blocked'=>0];$detail=null;$events=[];$confirmDelete=false;
+if($logged && !jacquard_admin_can($account,'devices')) {http_response_code(403);exit('Forbidden.');}
+$items=[];$stats=['total'=>0,'approved'=>0,'pending'=>0,'blocked'=>0];$detail=null;$events=[];$confirmDelete=false;
 $labels=['pending'=>'در انتظار بررسی','approved'=>'فعال','blocked'=>'مسدود'];
 if($logged) {
  $stats['total']=(int)$db->query('SELECT COUNT(*) FROM devices')->fetchColumn();
@@ -44,6 +49,7 @@ if($logged) {
  }
 }
 ?><!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F4F6FA"><title>پنل مدیریت | Jacquard Studio</title><link rel="icon" type="image/png" href="assets/jacquard-mark.png"><link rel="stylesheet" href="assets/style.css"></head><body><div class="site-shell admin-shell"><?php jacquard_site_header('admin',$logged,is_string($_SESSION['csrf']??null)?$_SESSION['csrf']:null); ?>
+<?php if($logged)jacquard_admin_menu('devices',$account);?>
 <main class="admin-main"><?php if(!$logged):?><div class="login-card"><span class="eyebrow">مدیریت سامانه</span><h1>خوش آمدید.</h1><p>برای مشاهده درخواست‌ها، رمز مدیریت را وارد کنید.</p><?php if($error):?><p class="alert"><?=esc($error)?></p><?php endif;?><form method="post"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><input type="hidden" name="action" value="login"><label for="username">نام کاربری</label><input id="username" type="text" name="username" autocomplete="username" required maxlength="128" dir="ltr"><label for="password">رمز مدیریت</label><input id="password" type="password" name="password" autocomplete="current-password" required maxlength="1024"><button class="button button-primary" type="submit">ورود به پنل ←</button></form><p class="recovery-note">رمز از این صفحه بازیابی نمی‌شود. اگر SSH ندارید، راهنمای cPanel در بستهٔ سایت را دنبال کنید: hash را روی رایانهٔ خود آفلاین بسازید و فقط مقدار <code>admin_hash</code> را با File Manager در تنظیمات خصوصی تغییر دهید. ابزار را در <code>public_html</code> آپلود نکنید.</p></div>
 <?php else:?><div class="admin-title"><div><span class="eyebrow">نمای کلی</span><h1>دستگاه‌های شما<span class="dot">.</span></h1><p>آخرین گزارش‌ها و درخواست‌های ثبت‌شده در یک نگاه.</p></div><span class="badge">● &nbsp; پنل مدیریت</span></div><p class="notice">مدت مجوز را با تاریخ پایان تعیین کنید؛ کد در برنامه بررسی می‌شود. مهلت آفلاین حداکثر هفت روز است و لغو در اتصال بعدی اعمال می‌شود. انتشار فایل نصب در بخش جداگانهٔ <a href="releases.php">مدیریت انتشار</a> انجام می‌شود.</p><?php if($message):?><p class="notice"><?=esc($message)?></p><?php endif;?><?php if($error):?><p class="alert"><?=esc($error)?></p><?php endif;?><div class="stats"><article><span>همه دستگاه‌ها</span><strong><?=esc((string)$stats['total'])?></strong></article><article><span>در انتظار بررسی</span><strong><?=esc((string)$stats['pending'])?></strong></article><article><span>تأییدشده (شامل منقضی)</span><strong><?=esc((string)$stats['approved'])?></strong></article><article><span>مسدود در پنل</span><strong><?=esc((string)$stats['blocked'])?></strong></article></div>
 <?php if($detail):?><div class="table-card device-detail"><div class="table-heading"><h2>ویرایش دستگاه و تاریخچه اتصال</h2><a href="admin.php">بازگشت به فهرست</a></div><p>شناسه دستگاه: <code><?=esc($detail['device_hash'])?></code></p>

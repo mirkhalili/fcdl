@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>JacquardStudio</AssemblyName>
-    <Version>51.1.1.2</Version>
-    <AssemblyVersion>51.1.1.2</AssemblyVersion>
-    <FileVersion>51.1.1.2</FileVersion>
+    <Version>52.1.1.3</Version>
+    <AssemblyVersion>52.1.1.3</AssemblyVersion>
+    <FileVersion>52.1.1.3</FileVersion>
     <InformationalVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../version.txt').Trim())</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Jacquard Studio</Product>

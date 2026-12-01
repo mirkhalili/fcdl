@@ -3,6 +3,8 @@ set -euo pipefail
 trap 'status=$?; printf "::error file=website/tests/smoke.sh,line=%d,title=Website smoke test failed::%s\n" "$LINENO" "$BASH_COMMAND"; exit "$status"' ERR
 find website -name '*.php' -print0 | xargs -0 -n1 php -l
 node --check website/public/assets/home.js
+node --check website/public/assets/modules.js
+node --check website/public/assets/admin.js
 node --check website/tools/admin-hash-generator.js
 test_hash=$(node - <<'NODE'
 const bcrypt = require('./website/tools/vendor/bcrypt.min.js');
@@ -21,6 +23,11 @@ mysql -h 127.0.0.1 -uroot -ptest-only-password jacquard_migration < website/priv
 mysql -h 127.0.0.1 -uroot -ptest-only-password jacquard_migration < website/private/migrate-039-to-040.sql
 [[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_migration -e 'SELECT status FROM devices') == blocked ]]
 [[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_migration -e 'SELECT COUNT(*) FROM execution_events WHERE os_version=""') == 1 ]]
+mysql -h 127.0.0.1 -uroot -ptest-only-password jacquard_migration < website/private/migrate-040-to-041.sql
+[[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_migration -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='jacquard_migration' AND table_name IN ('admin_users','site_content')") == 2 ]]
+[[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_migration -e 'SELECT status FROM devices') == blocked ]]
+[[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_migration -e 'SELECT COUNT(*) FROM execution_events') == 1 ]]
+[[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_migration -e 'SELECT COUNT(*) FROM installations') == 2 ]]
 mysql -h 127.0.0.1 -uroot -ptest-only-password jacquard_test < website/private/schema.sql
 config=$(mktemp)
 export JACQUARD_TEST_RELEASES=$(mktemp -d)
@@ -36,7 +43,10 @@ export JACQUARD_CONFIG="$config"
 php -S 127.0.0.1:18999 -t website/public >/tmp/jacquard-php.log 2>&1 & server=$!
 sleep 2
 home=$(curl -fsS http://127.0.0.1:18999/)
-[[ "$home" == *'تار و پود'* && "$home" == *'href="latest.php"'* && "$home" == *'دریافت آخرین نسخه'* && "$home" == *'data-carousel-next'* && "$home" == *'assets/banners/jacquard-weave-banner.jpg'* && "$home" == *'assets/banners/vector-design-banner.jpg'* && "$home" == *'assets/banners/fabric-simulation-banner.jpg'* ]]
+[[ "$home" == *'تار و پود'* && "$home" == *'href="latest.php"'* && "$home" == *'href="modules.php"'* && "$home" == *'ماژول‌های برنامه'* && "$home" == *'دریافت آخرین نسخه'* && "$home" == *'data-carousel-next'* && "$home" == *'assets/banners/jacquard-weave-banner.jpg'* && "$home" == *'assets/banners/vector-design-banner.jpg'* && "$home" == *'assets/banners/fabric-simulation-banner.jpg'* ]]
+modules_page=$(curl -fsS http://127.0.0.1:18999/modules.php)
+[[ "$modules_page" == *'مرجع ماژول‌ها'* && "$modules_page" == *'مدیریت رنگ'* && "$modules_page" == *'خروجی ماشین'* && "$modules_page" == *'data-module-filter="all"'* && "$modules_page" == *'modules.js'* ]]
+[[ $(grep -o 'data-module-card' <<<"$modules_page" | wc -l) -eq 34 ]]
 latest_redirect=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:18999/latest.php)
 [[ "$latest_redirect" == '302 http://127.0.0.1:18999/download-info.php' ]]
 latest_page=$(curl -fsSL http://127.0.0.1:18999/latest.php)
@@ -154,8 +164,8 @@ legacy_reply=$(curl -fsS -H 'Content-Type: application/json' --data "$legacy" ht
 
 [[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_test -e 'SELECT COUNT(*) FROM devices') == 1 ]]
 
-cookies=$(mktemp); html=$(mktemp); fake=$(mktemp); downloaded=$(mktemp); version_file=$(mktemp); headers=$(mktemp)
-cleanup_files=("$cookies" "$html" "$fake" "$downloaded" "$version_file" "$headers")
+cookies=$(mktemp); admin_cookies=$(mktemp); editor_cookies=$(mktemp); html=$(mktemp); fake=$(mktemp); downloaded=$(mktemp); version_file=$(mktemp); checksum_file=$(mktemp); image_file=$(mktemp); headers=$(mktemp)
+cleanup_files=("$cookies" "$admin_cookies" "$editor_cookies" "$html" "$fake" "$downloaded" "$version_file" "$checksum_file" "$image_file" "$headers")
 curl -fsS http://127.0.0.1:18999/download-info.php > "$html"
 grep -q 'فایل نصب هنوز آماده نیست' "$html"
 curl -fsS -c "$cookies" http://127.0.0.1:18999/admin.php > "$html"
@@ -166,11 +176,97 @@ grep -q 'ورود مدیر لازم است' "$html"
 curl -fsS -b "$cookies" -c "$cookies" -X POST -d "csrf=$csrf&action=login&username=test-admin&password=test-only-admin-password" http://127.0.0.1:18999/admin.php -o /dev/null
 curl -fsS -b "$cookies" http://127.0.0.1:18999/admin.php > "$html"
 grep -q 'مدیریت انتشار' "$html"
+grep -q 'کاربران پنل' "$html";grep -q 'محتوای سایت' "$html";grep -q 'دستگاه‌ها' "$html"
+[[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_test -e "SELECT role FROM admin_users WHERE username='test-admin'") == owner ]]
 ! grep -q 'انتشار نسخهٔ تازه' "$html"
-! grep -q 'MD5 فایل نصب' "$html"
+! grep -q 'فایل checksum نصب‌کننده' "$html"
 curl -fsS -b "$cookies" http://127.0.0.1:18999/releases.php > "$html"
-grep -q 'انتشار نسخهٔ تازه' "$html";grep -q 'MD5 فایل نصب' "$html";grep -q 'latest.php' "$html"
+grep -q 'انتشار نسخهٔ تازه' "$html";grep -q 'فایل checksum نصب‌کننده' "$html";grep -q 'name="md5_file"' "$html";grep -q 'latest.php' "$html";! grep -q 'name="md5"' "$html"
+grep -q 'انتشار نسخه' "$html";grep -q 'محتوای سایت' "$html";grep -q 'کاربران پنل' "$html"
 csrf=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$html" | head -1)
+
+# The owner can create separate admin and editor accounts; their capabilities are server-enforced.
+curl -fsS -b "$cookies" http://127.0.0.1:18999/admin-users.php > "$html"
+grep -q 'تعریف کاربر پنل' "$html"
+owner_csrf=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$html" | head -1)
+curl -fsS -b "$cookies" -c "$cookies" -X POST \
+  --data-urlencode "csrf=$owner_csrf" --data-urlencode 'action=save_user' \
+  --data-urlencode 'username=test-manager' \
+  --data-urlencode 'display_name=مدیر آزمایش' --data-urlencode 'role=admin' \
+  --data-urlencode 'is_active=1' --data-urlencode 'password=test-manager-password-2026' \
+  http://127.0.0.1:18999/admin-users.php -o /dev/null
+curl -fsS -b "$cookies" -c "$cookies" -X POST \
+  --data-urlencode "csrf=$owner_csrf" --data-urlencode 'action=save_user' \
+  --data-urlencode 'username=test-editor' \
+  --data-urlencode 'display_name=ویراستار آزمایش' --data-urlencode 'role=editor' \
+  --data-urlencode 'is_active=1' --data-urlencode 'password=test-editor-password-2026' \
+  http://127.0.0.1:18999/admin-users.php -o /dev/null
+[[ $(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_test -e "SELECT COUNT(*) FROM admin_users WHERE username IN ('test-manager','test-editor') AND is_active=1") == 2 ]]
+
+curl -fsS -c "$admin_cookies" http://127.0.0.1:18999/admin.php > "$html"
+admin_login_csrf=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$html" | head -1)
+curl -fsS -b "$admin_cookies" -c "$admin_cookies" -X POST \
+  --data-urlencode "csrf=$admin_login_csrf" --data-urlencode 'action=login' \
+  --data-urlencode 'username=test-manager' --data-urlencode 'password=test-manager-password-2026' \
+  http://127.0.0.1:18999/admin.php -o /dev/null
+curl -fsS -b "$admin_cookies" http://127.0.0.1:18999/admin.php > "$html"
+grep -q 'مدیر آزمایش' "$html";grep -q 'مشتریان و مجوزها' "$html"
+curl -fsS -b "$admin_cookies" http://127.0.0.1:18999/admin-customers.php > "$html"
+grep -q 'مشتریان و مجوزها' "$html";grep -q 'First User' "$html";grep -q 'مدیریت پرونده' "$html"
+curl -fsS -b "$admin_cookies" http://127.0.0.1:18999/releases.php > "$html"
+grep -q 'name="md5_file"' "$html"
+code=$(curl -sS -b "$admin_cookies" -o "$html" -w '%{http_code}' http://127.0.0.1:18999/admin-users.php)
+[[ "$code" == 403 ]]
+
+curl -fsS -c "$editor_cookies" http://127.0.0.1:18999/admin.php > "$html"
+editor_login_csrf=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$html" | head -1)
+curl -fsS -b "$editor_cookies" -c "$editor_cookies" -X POST \
+  --data-urlencode "csrf=$editor_login_csrf" --data-urlencode 'action=login' \
+  --data-urlencode 'username=test-editor' --data-urlencode 'password=test-editor-password-2026' \
+  http://127.0.0.1:18999/admin.php -o /dev/null
+curl -fsS -b "$editor_cookies" http://127.0.0.1:18999/admin-content.php > "$html"
+grep -q 'افزودن محتوا به سایت' "$html";grep -q 'ویراستار آزمایش' "$html"
+! grep -q 'مشتریان و مجوزها' "$html";! grep -q 'کاربران پنل' "$html"
+for restricted in admin.php admin-customers.php releases.php admin-users.php; do
+  code=$(curl -sS -b "$editor_cookies" -o /dev/null -w '%{http_code}' "http://127.0.0.1:18999/$restricted")
+  [[ "$code" == 403 ]]
+done
+editor_csrf=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$html" | head -1)
+
+# An editor can publish safely escaped content with a validated image; deletion removes the image too.
+python3 - "$image_file" <<'PYTEST'
+import struct,sys,zlib
+path=sys.argv[1]
+def chunk(kind,data):
+    return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
+png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',1,1,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(b'\x00\xff\x00\x00\xff'))+chunk(b'IEND',b'')
+open(path,'wb').write(png)
+PYTEST
+content_body=$'<script>alert(1)</script>\nدرود از smoke test'
+curl -fsS -b "$editor_cookies" -c "$editor_cookies" -F "csrf=$editor_csrf" -F 'action=save_content' \
+  -F 'page_key=home' -F 'title=Smoke CMS block' -F 'summary=Public smoke summary' \
+  -F "body=$content_body" -F 'link_label=Module guide' -F 'link_url=modules.php' \
+  -F 'sort_order=9' -F 'is_published=1' -F "image_file=@$image_file;filename=guide.png" \
+  http://127.0.0.1:18999/admin-content.php -o /dev/null
+content_id=$(mysql -h 127.0.0.1 -uroot -ptest-only-password -N -B jacquard_test -e "SELECT id FROM site_content WHERE title='Smoke CMS block'")
+[[ -n "$content_id" ]]
+curl -fsS http://127.0.0.1:18999/ > "$html"
+grep -q 'Smoke CMS block' "$html";grep -q 'Public smoke summary' "$html";grep -q 'Module guide' "$html"
+grep -q '&lt;script&gt;alert(1)&lt;/script&gt;' "$html";! grep -q '<script>alert(1)</script>' "$html"
+content_image=$(grep -o 'assets/content/[a-f0-9]*\.png' "$html" | head -1)
+[[ -n "$content_image" ]]
+curl -fsS "http://127.0.0.1:18999/$content_image" -o "$downloaded"
+cmp "$image_file" "$downloaded"
+curl -fsS -b "$editor_cookies" http://127.0.0.1:18999/admin-content.php > "$html"
+grep -q 'Smoke CMS block' "$html";grep -q 'name="image_file"' "$html"
+curl -fsS -b "$editor_cookies" -X POST --data-urlencode "csrf=$editor_csrf" \
+  --data-urlencode 'action=delete_content' --data-urlencode "id=$content_id" \
+  http://127.0.0.1:18999/admin-content.php > /dev/null
+curl -fsS http://127.0.0.1:18999/ > "$html"
+! grep -q 'Smoke CMS block' "$html"
+code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:18999/$content_image")
+[[ "$code" == 404 ]]
+
 device=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 # Site accepts an opaque code without checking its signature or device; date is mandatory.
 mysql -h 127.0.0.1 -uroot -ptest-only-password jacquard_test -e "UPDATE devices SET status='pending',activation_code=NULL"
@@ -201,10 +297,14 @@ code=$(curl -sS -o /dev/null -w '%{http_code}' --data "csrf=$csrf&action=delete_
 printf '044.0.0.0-a2\n' > "$version_file"
 md5=$(md5sum "$fake" | awk '{print $1}')
 sha256=$(sha256sum "$fake" | awk '{print $1}')
-curl -fsSL -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=setup.exe" -F "version_file=@$version_file;filename=version.txt" --form-string "md5=$md5" http://127.0.0.1:18999/releases.php > "$html"
+printf '%s  JacquardStudio-Setup.exe\n' "$md5" > "$checksum_file"
+curl -fsSL -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=setup.exe" -F "version_file=@$version_file;filename=version.txt" -F "md5_file=@$checksum_file;filename=MD5.txt" http://127.0.0.1:18999/releases.php > "$html"
 grep -q 'نسخهٔ 044.0.0.0-a2 با MD5' "$html"
 curl -fsS -b "$cookies" http://127.0.0.1:18999/releases.php > "$html"
 grep -q 'به‌روزرسانی (شمسی، UTC)' "$html"
+printf '%s\n' "$md5" > "$checksum_file"
+curl -fsSL -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=setup.exe" -F "version_file=@$version_file;filename=version.txt" -F "md5_file=@$checksum_file;filename=MD5.txt" http://127.0.0.1:18999/releases.php > "$html"
+grep -q 'نسخهٔ 044.0.0.0-a2 با MD5' "$html"
 ! grep -Eq '20[0-9]{2}-[0-9]{2}-[0-9]{2}T' "$html"
 manifest=$(curl -fsS 'http://127.0.0.1:18999/download.php?manifest=1')
 export TEST_RELEASE_MANIFEST="$manifest" TEST_INSTALLER="$fake"
@@ -230,13 +330,20 @@ grep -q 'نشانی پایدار این صفحه' "$html"
 curl -fsS -D "$headers" -o "$downloaded" http://127.0.0.1:18999/download.php
 cmp "$fake" "$downloaded"
 grep -Fiq 'Content-Disposition: attachment; filename="JacquardStudio-Setup-044.0.0.0-a2.exe"' "$headers"
-curl -fsS -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=setup.exe" -F "version_file=@$version_file;filename=version.txt" --form-string 'md5=00000000000000000000000000000000' http://127.0.0.1:18999/releases.php > "$html"
+printf '00000000000000000000000000000000  JacquardStudio-Setup.exe\n' > "$checksum_file"
+curl -fsS -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=setup.exe" -F "version_file=@$version_file;filename=version.txt" -F "md5_file=@$checksum_file;filename=MD5.txt" http://127.0.0.1:18999/releases.php > "$html"
 grep -q 'MD5 واردشده با فایل نصب مطابقت ندارد' "$html"
+printf 'not-a-checksum\n' > "$checksum_file"
+curl -fsS -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=setup.exe" -F "version_file=@$version_file;filename=version.txt" -F "md5_file=@$checksum_file;filename=MD5.txt" http://127.0.0.1:18999/releases.php > "$html"
+grep -q 'محتوای فایل checksum' "$html"
+curl -fsS -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=setup.exe" -F "version_file=@$version_file;filename=version.txt" http://127.0.0.1:18999/releases.php > "$html"
+grep -q 'فایل MD5.txt را بارگذاری کنید' "$html"
 curl -fsS 'http://127.0.0.1:18999/download.php?manifest=1' > "$html"
 grep -q '044.0.0.0-a2' "$html"
 printf 'not an installer' > "$fake";head -c 2048 /dev/zero >> "$fake"
 md5=$(md5sum "$fake" | awk '{print $1}')
-curl -fsS -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=evil.php" -F "version_file=@$version_file;filename=version.txt" --form-string "md5=$md5" http://127.0.0.1:18999/releases.php > "$html"
+printf '%s\n' "$md5" > "$checksum_file"
+curl -fsS -b "$cookies" -F "csrf=$csrf" -F 'action=upload' -F "installer=@$fake;filename=evil.php" -F "version_file=@$version_file;filename=version.txt" -F "md5_file=@$checksum_file;filename=MD5.txt" http://127.0.0.1:18999/releases.php > "$html"
 grep -q 'فایل انتخاب‌شده اجرایی ویندوز نیست' "$html"
 curl -fsS http://127.0.0.1:18999/download.php > "$fake";cmp "$fake" "$downloaded"
 curl -fsS -b "$cookies" "http://127.0.0.1:18999/admin.php?device=$device&delete=1" > "$html";grep -q 'تأیید می‌کنید' "$html"

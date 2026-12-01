@@ -16,6 +16,7 @@ if (!$isHttps && !$local) { http_response_code(403); exit('HTTPS required.'); }
 try { $db=new PDO($config['db_dsn'],$config['db_user'],$config['db_password'] ?? '',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]); }
 catch(Throwable $e) { error_log('Jacquard database connection failed'); http_response_code(503); exit('Service unavailable.'); }
 function esc(?string $s): string { return htmlspecialchars($s ?? '',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'); }
+function jacquard_utf8_length(string $value): int { if(preg_match('//u',$value)!==1)return PHP_INT_MAX;$length=preg_match_all('/./us',$value,$matches);return $length===false?PHP_INT_MAX:$length; }
 function ip(): string { $ip=$_SERVER['REMOTE_ADDR'] ?? '';return filter_var($ip,FILTER_VALIDATE_IP) ? $ip : '0.0.0.0'; }
 // Database atomic fixed-window rate limiter, independent of client-controlled forwarded headers.
 function limit(PDO $db,string $scope,int $max,int $seconds): bool {
