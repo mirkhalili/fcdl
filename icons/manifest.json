@@ -1,0 +1,1406 @@
+{
+  "concept": "02 · Cobalt Atelier",
+  "grid": "24×24",
+  "stroke": "1.75 px / round caps",
+  "placements": 178,
+  "uniqueGlyphs": 156,
+  "brandMark": "svg/app-mark.svg",
+  "categories": [
+    {
+      "id": "modules",
+      "title": "ماژول‌های برنامه",
+      "description": "برای کارت کتابخانه، گرهٔ گراف و پنجرهٔ تنظیمات. تُن پس‌زمینه از خانوادهٔ رنگی همان ماژول می‌آید.",
+      "items": [
+        {
+          "id": "bitmap-import",
+          "name": "طرح نقشه‌بیتی",
+          "description": "ورود تصویر پیکسلی و صفحهٔ TIFF.",
+          "glyph": "bitmap-import",
+          "family": "ورودی و آماده‌سازی",
+          "tone": "input"
+        },
+        {
+          "id": "vector-import",
+          "name": "بارگذاری طرح برداری",
+          "description": "ورود و رندر SVG، PDF یا AI سازگار.",
+          "glyph": "vector-import",
+          "family": "ورودی و آماده‌سازی",
+          "tone": "input"
+        },
+        {
+          "id": "machine-import",
+          "name": "بارگذاری فایل ماشین",
+          "description": "ورود نقشهٔ دودویی/JC5 پشتیبانی‌شده.",
+          "glyph": "machine-import",
+          "family": "ورودی و آماده‌سازی",
+          "tone": "input"
+        },
+        {
+          "id": "monochrome",
+          "name": "تبدیل سیاه‌وسفید",
+          "description": "آستانه و وارونگی برای نقشهٔ دودویی.",
+          "glyph": "monochrome",
+          "family": "ورودی و آماده‌سازی",
+          "tone": "input"
+        },
+        {
+          "id": "blank-canvas",
+          "name": "بوم طرح خالی",
+          "description": "ساخت بوم تازه با ابعاد مشخص.",
+          "glyph": "blank-canvas",
+          "family": "ورودی و آماده‌سازی",
+          "tone": "input"
+        },
+        {
+          "id": "resize",
+          "name": "تغییر اندازه",
+          "description": "تنظیم عرض و ارتفاع پیکسلی.",
+          "glyph": "resize",
+          "family": "ورودی و آماده‌سازی",
+          "tone": "input"
+        },
+        {
+          "id": "crop",
+          "name": "برش طرح",
+          "description": "انتخاب قاب برای نگه‌داشتن ناحیه.",
+          "glyph": "crop",
+          "family": "ورودی و آماده‌سازی",
+          "tone": "input"
+        },
+        {
+          "id": "pattern-edit",
+          "name": "طراحی و ویرایش طرح",
+          "description": "قلم، لایه و اصلاح طرح پیکسلی.",
+          "glyph": "pattern-edit",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "vector-editor",
+          "name": "استودیو طراحی برداری",
+          "description": "ویرایش SVG، مسیر و گره.",
+          "glyph": "vector-editor",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "color-management",
+          "name": "مدیریت رنگ",
+          "description": "استخراج و کاهش پالت رنگ.",
+          "glyph": "color-management",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "palette-match",
+          "name": "تطبیق پالت مرجع",
+          "description": "نگاشت رنگ‌ها به پالت مقصد.",
+          "glyph": "palette-match",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "compare-designs",
+          "name": "مقایسهٔ دو طرح",
+          "description": "مقایسهٔ دو تصویر یا نقشه.",
+          "glyph": "compare-designs",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "repeat",
+          "name": "راپورت‌بندی",
+          "description": "تکرار نقش با افست انتخابی.",
+          "glyph": "repeat",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "rect-mask",
+          "name": "ماسک مستطیلی",
+          "description": "تعریف ناحیهٔ انتخابی در تصویر.",
+          "glyph": "rect-mask",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "apply-mask",
+          "name": "اعمال ماسک",
+          "description": "ترکیب تصویر و محدودهٔ ماسک.",
+          "glyph": "apply-mask",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "ai",
+          "name": "مشاور هوشمند ژاکارد",
+          "description": "پیشنهاد متنی با FCC محلی.",
+          "glyph": "ai",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "design-record",
+          "name": "شناسنامهٔ طرح",
+          "description": "ثبت مشخصات و یادداشت‌های طرح.",
+          "glyph": "design-record",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "ai",
+          "name": "خروجی تصویری ذخیره‌شدهٔ قدیمی",
+          "description": "سازگاری نمایشی؛ هر دو نوع ماژول از نشان SVG «ai» مشترک استفاده می‌کنند.",
+          "glyph": "ai",
+          "family": "طراحی و رنگ",
+          "tone": "design"
+        },
+        {
+          "id": "weave-library",
+          "name": "بانک بافت پروژه",
+          "description": "مدیریت مجموعهٔ بافت‌های پروژه.",
+          "glyph": "weave-library",
+          "family": "ساخت و تنظیم بافت",
+          "tone": "weave"
+        },
+        {
+          "id": "weave-build",
+          "name": "ساخت بافت",
+          "description": "رسم ساختار تار و پود.",
+          "glyph": "weave-build",
+          "family": "ساخت و تنظیم بافت",
+          "tone": "weave"
+        },
+        {
+          "id": "weave-mapping",
+          "name": "بافت‌ریزی رنگ‌ها",
+          "description": "اختصاص یک بافت به هر رنگ.",
+          "glyph": "weave-mapping",
+          "family": "ساخت و تنظیم بافت",
+          "tone": "weave"
+        },
+        {
+          "id": "auto-map",
+          "name": "بافت‌ریزی خودکار",
+          "description": "جفت‌سازی ترتیبی رنگ‌ها و بافت‌ها.",
+          "glyph": "auto-map",
+          "family": "ساخت و تنظیم بافت",
+          "tone": "weave"
+        },
+        {
+          "id": "selvedge",
+          "name": "کناره",
+          "description": "تعریف کناره‌های چپ و راست.",
+          "glyph": "selvedge",
+          "family": "ساخت و تنظیم بافت",
+          "tone": "weave"
+        },
+        {
+          "id": "weft-insertion",
+          "name": "پودگذاری",
+          "description": "چیدمان توالی پود برای ماشین.",
+          "glyph": "weft-insertion",
+          "family": "ساخت و تنظیم بافت",
+          "tone": "weave"
+        },
+        {
+          "id": "float-control",
+          "name": "فلوت‌گیری",
+          "description": "تحلیل و اصلاح محدود فلوت.",
+          "glyph": "float-control",
+          "family": "تحلیل و کنترل",
+          "tone": "analysis"
+        },
+        {
+          "id": "repeat-float",
+          "name": "فلوت در راپورت مستقیم",
+          "description": "تحلیل فلوت‌های عبوری از مرز تکرار.",
+          "glyph": "repeat-float",
+          "family": "تحلیل و کنترل",
+          "tone": "analysis"
+        },
+        {
+          "id": "tension-analysis",
+          "name": "تحلیل کشش",
+          "description": "نمایش شاخص نسبی کشش تار.",
+          "glyph": "tension-analysis",
+          "family": "تحلیل و کنترل",
+          "tone": "analysis"
+        },
+        {
+          "id": "repeat-seam",
+          "name": "بررسی درز راپورت",
+          "description": "مقایسهٔ لبه‌های مقابل نقش.",
+          "glyph": "repeat-seam",
+          "family": "تحلیل و کنترل",
+          "tone": "analysis"
+        },
+        {
+          "id": "quality-control",
+          "name": "کنترل کیفیت نقشه",
+          "description": "بازبینی ویژگی‌های نقشه و ماشین.",
+          "glyph": "quality-control",
+          "family": "تحلیل و کنترل",
+          "tone": "analysis"
+        },
+        {
+          "id": "fabric-simulation",
+          "name": "شبیه‌سازی پارچه",
+          "description": "پیش‌نمایش تصویری نخ و بافت.",
+          "glyph": "fabric-simulation",
+          "family": "ماشین و خروجی",
+          "tone": "output"
+        },
+        {
+          "id": "machine-definition",
+          "name": "تعریف ماشین",
+          "description": "تنظیم پروفایل ماشین پروژه.",
+          "glyph": "machine-definition",
+          "family": "ماشین و خروجی",
+          "tone": "output"
+        },
+        {
+          "id": "machine-output",
+          "name": "خروجی ماشین",
+          "description": "ساخت فایل نقشهٔ آزمایشی.",
+          "glyph": "machine-output",
+          "family": "ماشین و خروجی",
+          "tone": "output"
+        },
+        {
+          "id": "image-table-export",
+          "name": "خروجی تصویر و جدول",
+          "description": "ذخیرهٔ تصویر و جدول رنگ.",
+          "glyph": "image-table-export",
+          "family": "ماشین و خروجی",
+          "tone": "output"
+        },
+        {
+          "id": "report",
+          "name": "گزارش",
+          "description": "جمع‌آوری شاخه‌ها برای PDF/چاپ.",
+          "glyph": "report",
+          "family": "ماشین و خروجی",
+          "tone": "output"
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "title": "اقدام‌های مشترک",
+      "description": "برای نوارهای محیط کار، پنجره‌ها، منوها و اقدام‌های پرتکرار.",
+      "items": [
+        {
+          "id": "check",
+          "name": "تأیید / اعمال",
+          "description": "اعمال تنظیم یا انتخاب.",
+          "glyph": "check",
+          "tone": "actions"
+        },
+        {
+          "id": "chevron",
+          "name": "رفتن / بازکردن",
+          "description": "حرکت، گشودن یا پیمایش.",
+          "glyph": "chevron",
+          "tone": "actions"
+        },
+        {
+          "id": "close",
+          "name": "بستن",
+          "description": "بستن پنجره یا لغو.",
+          "glyph": "close",
+          "tone": "actions"
+        },
+        {
+          "id": "connect",
+          "name": "اتصال / زنجیره",
+          "description": "ساخت یا اتصال گردش کار.",
+          "glyph": "connect",
+          "tone": "actions"
+        },
+        {
+          "id": "cube",
+          "name": "حجم / نمای سه‌بعدی",
+          "description": "نمایش حجمی یا پروژه.",
+          "glyph": "cube",
+          "tone": "actions"
+        },
+        {
+          "id": "curve",
+          "name": "منحنی",
+          "description": "نمایش یا ویرایش منحنی.",
+          "glyph": "curve",
+          "tone": "actions"
+        },
+        {
+          "id": "delete",
+          "name": "حذف",
+          "description": "پاک‌کردن مورد انتخاب‌شده.",
+          "glyph": "delete",
+          "tone": "actions"
+        },
+        {
+          "id": "ellipse",
+          "name": "بیضی",
+          "description": "ابزار شکل بیضی.",
+          "glyph": "ellipse",
+          "tone": "actions"
+        },
+        {
+          "id": "eye",
+          "name": "نمایش",
+          "description": "مشاهدهٔ طرح یا نمونه.",
+          "glyph": "eye",
+          "tone": "actions"
+        },
+        {
+          "id": "favorites",
+          "name": "نشان‌شده‌ها",
+          "description": "افزودن/حذف از علاقه‌مندی‌ها.",
+          "glyph": "favorites",
+          "tone": "actions"
+        },
+        {
+          "id": "fit",
+          "name": "برازش به پنجره",
+          "description": "نمایش کامل بوم یا گراف.",
+          "glyph": "fit",
+          "tone": "actions"
+        },
+        {
+          "id": "flip",
+          "name": "آینه / وارونگی",
+          "description": "تغییر جهت نقش.",
+          "glyph": "flip",
+          "tone": "actions"
+        },
+        {
+          "id": "grid",
+          "name": "شبکه / چیدمان",
+          "description": "چیدمان یا نمایش شبکه.",
+          "glyph": "grid",
+          "tone": "actions"
+        },
+        {
+          "id": "help",
+          "name": "راهنما",
+          "description": "بازکردن راهنما و توضیحات.",
+          "glyph": "help",
+          "tone": "actions"
+        },
+        {
+          "id": "invert",
+          "name": "معکوس‌سازی",
+          "description": "وارون‌سازی مقدار یا انتخاب.",
+          "glyph": "invert",
+          "tone": "actions"
+        },
+        {
+          "id": "layers",
+          "name": "لایه‌ها / کتابخانه",
+          "description": "مدیریت لایه یا پنل ماژول‌ها.",
+          "glyph": "layers",
+          "tone": "actions"
+        },
+        {
+          "id": "line",
+          "name": "خط / اندازه‌گیری",
+          "description": "ترسیم خط مستقیم.",
+          "glyph": "line",
+          "tone": "actions"
+        },
+        {
+          "id": "lock",
+          "name": "قفل",
+          "description": "قفل یا محافظت از لایه.",
+          "glyph": "lock",
+          "tone": "actions"
+        },
+        {
+          "id": "new",
+          "name": "ساخت تازه",
+          "description": "پروژه یا مورد جدید.",
+          "glyph": "new",
+          "tone": "actions"
+        },
+        {
+          "id": "open",
+          "name": "بازکردن",
+          "description": "انتخاب فایل یا پوشه.",
+          "glyph": "open",
+          "tone": "actions"
+        },
+        {
+          "id": "pan",
+          "name": "جابجایی بوم",
+          "description": "Pan با اشاره‌گر.",
+          "glyph": "pan",
+          "tone": "actions"
+        },
+        {
+          "id": "pencil",
+          "name": "قلم",
+          "description": "ترسیم آزاد یا ویرایش.",
+          "glyph": "pencil",
+          "tone": "actions"
+        },
+        {
+          "id": "rect",
+          "name": "مستطیل",
+          "description": "ترسیم قاب یا کادر.",
+          "glyph": "rect",
+          "tone": "actions"
+        },
+        {
+          "id": "redo",
+          "name": "بازانجام",
+          "description": "بازگردانی گام لغوشده.",
+          "glyph": "redo",
+          "tone": "actions"
+        },
+        {
+          "id": "refresh",
+          "name": "به‌روزرسانی",
+          "description": "بازبینی نسخه یا تازه‌سازی.",
+          "glyph": "refresh",
+          "tone": "actions"
+        },
+        {
+          "id": "run",
+          "name": "اجرا",
+          "description": "اجرای ماژول/پیش‌نمایش.",
+          "glyph": "run",
+          "tone": "actions"
+        },
+        {
+          "id": "save-as",
+          "name": "ذخیره با نام",
+          "description": "ذخیره در مسیر دیگر.",
+          "glyph": "save-as",
+          "tone": "actions"
+        },
+        {
+          "id": "save",
+          "name": "ذخیره",
+          "description": "ثبت پروژه یا تصویر.",
+          "glyph": "save",
+          "tone": "actions"
+        },
+        {
+          "id": "search",
+          "name": "جست‌وجو",
+          "description": "یافتن ماژول یا متن.",
+          "glyph": "search",
+          "tone": "actions"
+        },
+        {
+          "id": "select",
+          "name": "انتخاب",
+          "description": "انتخاب و جابجایی مورد.",
+          "glyph": "select",
+          "tone": "actions"
+        },
+        {
+          "id": "settings",
+          "name": "تنظیمات",
+          "description": "تنظیم گزینه‌های ابزار.",
+          "glyph": "settings",
+          "tone": "actions"
+        },
+        {
+          "id": "shift",
+          "name": "جابجایی / تراز",
+          "description": "انتقال افقی یا ترازکردن.",
+          "glyph": "shift",
+          "tone": "actions"
+        },
+        {
+          "id": "sliders",
+          "name": "ویژگی‌ها / بازرس",
+          "description": "تنظیم پارامترهای بازرس.",
+          "glyph": "sliders",
+          "tone": "actions"
+        },
+        {
+          "id": "text",
+          "name": "متن",
+          "description": "افزودن یا ویرایش متن.",
+          "glyph": "text",
+          "tone": "actions"
+        },
+        {
+          "id": "undo",
+          "name": "بازگشت",
+          "description": "Undo آخرین تغییر.",
+          "glyph": "undo",
+          "tone": "actions"
+        },
+        {
+          "id": "warnings",
+          "name": "هشدارها",
+          "description": "نمایش خطا و هشدار.",
+          "glyph": "warnings",
+          "tone": "actions"
+        },
+        {
+          "id": "zoom-in",
+          "name": "بزرگ‌نمایی",
+          "description": "نزدیک‌شدن به بوم.",
+          "glyph": "zoom-in",
+          "tone": "actions"
+        },
+        {
+          "id": "zoom-out",
+          "name": "کوچک‌نمایی",
+          "description": "دورشدن از بوم.",
+          "glyph": "zoom-out",
+          "tone": "actions"
+        }
+      ]
+    },
+    {
+      "id": "raster",
+      "title": "ویرایشگر پیکسلی",
+      "description": "ابزارهای رسم و انتخاب در ویرایشگر طرح نقشه‌بیتی.",
+      "items": [
+        {
+          "id": "pencil",
+          "name": "قلم آزاد",
+          "description": "رسم پیکسل روی لایه.",
+          "glyph": "pencil",
+          "tone": "raster"
+        },
+        {
+          "id": "line",
+          "name": "خط",
+          "description": "ترسیم خط مستقیم.",
+          "glyph": "line",
+          "tone": "raster"
+        },
+        {
+          "id": "rect",
+          "name": "انتخاب/قاب مستطیلی",
+          "description": "تعریف محدودهٔ مستطیل.",
+          "glyph": "select-rect",
+          "tone": "raster"
+        },
+        {
+          "id": "filled-rect",
+          "name": "مستطیل پُر",
+          "description": "ترسیم مستطیل پُر.",
+          "glyph": "filled-rect",
+          "tone": "raster"
+        },
+        {
+          "id": "bucket",
+          "name": "سطل رنگ",
+          "description": "پرکردن ناحیهٔ متصل.",
+          "glyph": "bucket",
+          "tone": "raster"
+        },
+        {
+          "id": "eyedropper",
+          "name": "قطره‌چکان",
+          "description": "برداشت رنگ از تصویر.",
+          "glyph": "eyedropper",
+          "tone": "raster"
+        },
+        {
+          "id": "select-rect",
+          "name": "انتخاب مستطیلی",
+          "description": "انتخاب ناحیه با مرز خط‌چین.",
+          "glyph": "select-rect",
+          "tone": "raster"
+        },
+        {
+          "id": "lasso",
+          "name": "انتخاب آزاد",
+          "description": "انتخاب با مسیر آزاد.",
+          "glyph": "lasso",
+          "tone": "raster"
+        },
+        {
+          "id": "move-selection",
+          "name": "جابه‌جایی انتخاب",
+          "description": "انتقال محدودهٔ انتخاب.",
+          "glyph": "move-selection",
+          "tone": "raster"
+        },
+        {
+          "id": "eraser",
+          "name": "پاک‌کن",
+          "description": "پاک‌کردن پیکسل‌های لایه.",
+          "glyph": "eraser",
+          "tone": "raster"
+        },
+        {
+          "id": "contour",
+          "name": "کانتور رنگ",
+          "description": "یافتن یا رسم مرز رنگ.",
+          "glyph": "contour",
+          "tone": "raster"
+        },
+        {
+          "id": "ellipse",
+          "name": "بیضی",
+          "description": "رسم بیضی بدون پرشدگی.",
+          "glyph": "ellipse",
+          "tone": "raster"
+        },
+        {
+          "id": "filled-ellipse",
+          "name": "بیضی پُر",
+          "description": "رسم بیضی پُر.",
+          "glyph": "filled-ellipse",
+          "tone": "raster"
+        },
+        {
+          "id": "magic-select",
+          "name": "انتخاب رنگ مشابه",
+          "description": "انتخاب پیکسل‌های هم‌رنگ.",
+          "glyph": "magic-select",
+          "tone": "raster"
+        },
+        {
+          "id": "arc",
+          "name": "کمان",
+          "description": "رسم نیم‌کمان یا ربع‌کمان.",
+          "glyph": "arc",
+          "tone": "raster"
+        },
+        {
+          "id": "text",
+          "name": "متن",
+          "description": "افزودن متن به لایه.",
+          "glyph": "text",
+          "tone": "raster"
+        }
+      ]
+    },
+    {
+      "id": "vectors",
+      "title": "استودیوی برداری",
+      "description": "ابزارهای انتخاب، مسیر، منحنی، متن و پیمایش صفحه.",
+      "items": [
+        {
+          "id": "vector-select",
+          "name": "انتخاب و تغییر اندازه",
+          "description": "انتخاب شیء و دستگیره‌ها.",
+          "glyph": "vector-select",
+          "tone": "vectors"
+        },
+        {
+          "id": "nodes",
+          "name": "گره‌ها و دسته‌ها",
+          "description": "ویرایش گره و منحنی مسیر.",
+          "glyph": "nodes",
+          "tone": "vectors"
+        },
+        {
+          "id": "bezier",
+          "name": "قلم بزیه",
+          "description": "ساخت مسیر با منحنی بزیه.",
+          "glyph": "bezier",
+          "tone": "vectors"
+        },
+        {
+          "id": "curve3",
+          "name": "منحنی سه‌مرحله‌ای",
+          "description": "آغاز، پایان، سپس قوس.",
+          "glyph": "curve3",
+          "tone": "vectors"
+        },
+        {
+          "id": "line-to-curve",
+          "name": "تبدیل خط به بزیه",
+          "description": "افزودن دستهٔ منحنی به خط.",
+          "glyph": "line-to-curve",
+          "tone": "vectors"
+        },
+        {
+          "id": "free-pencil",
+          "name": "مداد آزاد برداری",
+          "description": "رسم مسیر آزاد قابل ویرایش.",
+          "glyph": "free-pencil",
+          "tone": "vectors"
+        },
+        {
+          "id": "smooth",
+          "name": "هموارسازی مسیر",
+          "description": "برازش منحنی برای مسیر آزاد.",
+          "glyph": "smooth",
+          "tone": "vectors"
+        },
+        {
+          "id": "round-rect",
+          "name": "مستطیل گوشه‌گرد",
+          "description": "ساخت قاب گوشه‌گرد.",
+          "glyph": "round-rect",
+          "tone": "vectors"
+        },
+        {
+          "id": "vector-ellipse",
+          "name": "بیضی / دایره",
+          "description": "ساخت شکل بیضی برداری.",
+          "glyph": "vector-ellipse",
+          "tone": "vectors"
+        },
+        {
+          "id": "star",
+          "name": "ستاره / چندضلعی",
+          "description": "رسم ستاره یا چندضلعی.",
+          "glyph": "star",
+          "tone": "vectors"
+        },
+        {
+          "id": "spiral",
+          "name": "مارپیچ اسلیمی",
+          "description": "رسم مارپیچ پیوسته.",
+          "glyph": "spiral",
+          "tone": "vectors"
+        },
+        {
+          "id": "stamp",
+          "name": "مهر موتیف پارچه",
+          "description": "درج موتیف آماده در سند.",
+          "glyph": "stamp",
+          "tone": "vectors"
+        },
+        {
+          "id": "vector-line",
+          "name": "خط مستقیم",
+          "description": "رسم پاره‌خط.",
+          "glyph": "vector-line",
+          "tone": "vectors"
+        },
+        {
+          "id": "vector-text",
+          "name": "متن برداری",
+          "description": "افزودن متن ساده به سند.",
+          "glyph": "vector-text",
+          "tone": "vectors"
+        },
+        {
+          "id": "dropper",
+          "name": "قطره‌چکان رنگ",
+          "description": "نمونه‌گیری رنگ از شیء.",
+          "glyph": "dropper",
+          "tone": "vectors"
+        },
+        {
+          "id": "vector-pan",
+          "name": "جابه‌جایی بوم",
+          "description": "حرکت دادن صفحه بدون تغییر طرح.",
+          "glyph": "vector-pan",
+          "tone": "vectors"
+        },
+        {
+          "id": "vector-zoom",
+          "name": "بزرگ‌نمایی",
+          "description": "تغییر بزرگ‌نمایی صفحه.",
+          "glyph": "vector-zoom",
+          "tone": "vectors"
+        }
+      ]
+    },
+    {
+      "id": "ports",
+      "title": "پورت‌های گراف",
+      "description": "معناگذاری یازده نوع دادهٔ ورودی و خروجی؛ مستقل از رنگ.",
+      "items": [
+        {
+          "id": "port-image",
+          "name": "تصویر",
+          "description": "ModuleData.Image · فایل/نقشهٔ تصویری.",
+          "glyph": "port-image",
+          "tone": "ports"
+        },
+        {
+          "id": "port-palette",
+          "name": "پالت",
+          "description": "ModuleData.Palette · رنگ‌ها و شمارش.",
+          "glyph": "port-palette",
+          "tone": "ports"
+        },
+        {
+          "id": "port-weave",
+          "name": "مجموعهٔ بافت",
+          "description": "ModuleData.Weaves · بانک/طرح بافت.",
+          "glyph": "port-weave",
+          "tone": "ports"
+        },
+        {
+          "id": "port-fabric",
+          "name": "پارچه",
+          "description": "ModuleData.Fabric · نقشهٔ دودویی.",
+          "glyph": "port-fabric",
+          "tone": "ports"
+        },
+        {
+          "id": "port-preview",
+          "name": "پیش‌نمایش",
+          "description": "ModuleData.Preview · تصویرسازی.",
+          "glyph": "port-preview",
+          "tone": "ports"
+        },
+        {
+          "id": "port-report",
+          "name": "گزارش",
+          "description": "ModuleData.Report · خروجی گزارش.",
+          "glyph": "port-report",
+          "tone": "ports"
+        },
+        {
+          "id": "port-any",
+          "name": "ورودی چندگانه",
+          "description": "ModuleData.Any · چند خروجی برای گزارش.",
+          "glyph": "port-any",
+          "tone": "ports"
+        },
+        {
+          "id": "port-machine",
+          "name": "تنظیم ماشین",
+          "description": "ModuleData.MachineConfig · پروفایل.",
+          "glyph": "port-machine",
+          "tone": "ports"
+        },
+        {
+          "id": "port-metadata",
+          "name": "فراداده",
+          "description": "ModuleData.Metadata · متن شناسنامه.",
+          "glyph": "port-metadata",
+          "tone": "ports"
+        },
+        {
+          "id": "port-visual",
+          "name": "تصویر قابل مشاهده",
+          "description": "ModuleData.Visual · تصویر یا پارچه.",
+          "glyph": "port-visual",
+          "tone": "ports"
+        },
+        {
+          "id": "port-mask",
+          "name": "ماسک",
+          "description": "ModuleData.Mask · ناحیهٔ انتخاب.",
+          "glyph": "port-mask",
+          "tone": "ports"
+        }
+      ]
+    },
+    {
+      "id": "chrome",
+      "title": "پنجره، پیمایش و پیام",
+      "description": "عنوان پنجره، کنترل پیمایش، صفحه‌بندی و حالت‌های دیالوگ.",
+      "items": [
+        {
+          "id": "minimize",
+          "name": "کمینه‌سازی پنجره",
+          "description": "دکمهٔ Title Bar.",
+          "glyph": "minimize",
+          "tone": "chrome"
+        },
+        {
+          "id": "maximize",
+          "name": "بزرگ‌نمایی پنجره",
+          "description": "دکمهٔ Title Bar.",
+          "glyph": "maximize",
+          "tone": "chrome"
+        },
+        {
+          "id": "restore",
+          "name": "بازگردانی پنجره",
+          "description": "دکمهٔ Title Bar در حالت بزرگ.",
+          "glyph": "restore",
+          "tone": "chrome"
+        },
+        {
+          "id": "close",
+          "name": "بستن پنجره",
+          "description": "Title Bar و پنجره‌های فرعی.",
+          "glyph": "close",
+          "tone": "chrome"
+        },
+        {
+          "id": "page-prev",
+          "name": "صفحهٔ قبلی",
+          "description": "انتخاب صفحهٔ فایل چندصفحه‌ای.",
+          "glyph": "page-prev",
+          "tone": "chrome"
+        },
+        {
+          "id": "page-next",
+          "name": "صفحهٔ بعدی",
+          "description": "انتخاب صفحهٔ فایل چندصفحه‌ای.",
+          "glyph": "page-next",
+          "tone": "chrome"
+        },
+        {
+          "id": "scroll-up",
+          "name": "پیمایش به بالا",
+          "description": "دکمهٔ ریل و کتابخانهٔ ماژول.",
+          "glyph": "scroll-up",
+          "tone": "chrome"
+        },
+        {
+          "id": "scroll-down",
+          "name": "پیمایش به پایین",
+          "description": "دکمهٔ ریل و کتابخانهٔ ماژول.",
+          "glyph": "scroll-down",
+          "tone": "chrome"
+        },
+        {
+          "id": "check",
+          "name": "موفق / تأیید",
+          "description": "نتیجهٔ موفق یا انتخاب‌شده.",
+          "glyph": "check",
+          "tone": "chrome"
+        },
+        {
+          "id": "error",
+          "name": "خطا",
+          "description": "نماد خطای گفت‌وگو.",
+          "glyph": "error",
+          "tone": "chrome"
+        },
+        {
+          "id": "warnings",
+          "name": "هشدار",
+          "description": "پنجره و نشان هشدار.",
+          "glyph": "warnings",
+          "tone": "chrome"
+        },
+        {
+          "id": "info",
+          "name": "اطلاعات",
+          "description": "نماد اطلاعات گفت‌وگو.",
+          "glyph": "info",
+          "tone": "chrome"
+        },
+        {
+          "id": "help",
+          "name": "پرسش",
+          "description": "نماد پرسش گفت‌وگو.",
+          "glyph": "help",
+          "tone": "chrome"
+        },
+        {
+          "id": "external-link",
+          "name": "پیوند بیرونی",
+          "description": "نشانهٔ بازکردن وب‌سایت از پنجرهٔ درباره.",
+          "glyph": "external-link",
+          "tone": "chrome"
+        }
+      ]
+    },
+    {
+      "id": "workflow",
+      "title": "مراحل گردش کار",
+      "description": "ده نشانهٔ مرحلهٔ اصلی؛ هم‌زبان با نماد ماژول متناظر.",
+      "items": [
+        {
+          "id": "stage-open",
+          "name": "بازکردن طرح",
+          "description": "مرحلهٔ آغاز گردش کار؛ انتخاب فایل.",
+          "glyph": "open",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-size",
+          "name": "تغییر اندازه",
+          "description": "تنظیم ابعاد طرح ورودی.",
+          "glyph": "resize",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-color",
+          "name": "مدیریت رنگ",
+          "description": "آماده‌سازی پالت طرح.",
+          "glyph": "color-management",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-weave",
+          "name": "بافت‌ریزی",
+          "description": "تخصیص ساختار بافت به رنگ.",
+          "glyph": "weave-mapping",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-selvedge",
+          "name": "تعریف کناره",
+          "description": "بافت کنارهٔ راست و چپ.",
+          "glyph": "selvedge",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-weft",
+          "name": "پودگذاری",
+          "description": "ساخت توالی پود.",
+          "glyph": "weft-insertion",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-float",
+          "name": "بررسی فلوت",
+          "description": "بررسی پرش‌های نخ.",
+          "glyph": "float-control",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-analysis",
+          "name": "تحلیل",
+          "description": "نمایش روند و نقاط تحلیلی.",
+          "glyph": "analysis-stage",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-simulation",
+          "name": "پیش‌نمایش پارچه",
+          "description": "نمای بصری پارچهٔ طراحی‌شده.",
+          "glyph": "fabric-simulation",
+          "tone": "workflow"
+        },
+        {
+          "id": "stage-machine",
+          "name": "نقشهٔ ماشین",
+          "description": "ساخت خروجی نقشه.",
+          "glyph": "machine-output",
+          "tone": "workflow"
+        }
+      ]
+    },
+    {
+      "id": "weave-controls",
+      "title": "ویرایشگر بافت",
+      "description": "گام‌های بافت، ساختارهای پایه، آینه‌سازی و تاریخچهٔ رسم.",
+      "items": [
+        {
+          "id": "axis-ne",
+          "name": "گام قطری شمال‌شرق",
+          "description": "جابجایی/ادامهٔ تار در راستای شمال‌شرق.",
+          "glyph": "axis-ne",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "axis-nw",
+          "name": "گام قطری شمال‌غرب",
+          "description": "جابجایی/ادامهٔ تار در راستای شمال‌غرب.",
+          "glyph": "axis-nw",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "axis-se",
+          "name": "گام قطری جنوب‌شرق",
+          "description": "جابجایی/ادامهٔ تار در راستای جنوب‌شرق.",
+          "glyph": "axis-se",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "axis-sw",
+          "name": "گام قطری جنوب‌غرب",
+          "description": "جابجایی/ادامهٔ تار در راستای جنوب‌غرب.",
+          "glyph": "axis-sw",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "plain-weave",
+          "name": "بافت ساده",
+          "description": "نمایش تکرار یک‌رو/یک‌زیر.",
+          "glyph": "plain-weave",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "twill-right",
+          "name": "سرژهٔ راست‌رو",
+          "description": "نمایش مسیر مورب به سمت راست.",
+          "glyph": "twill-right",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "twill-left",
+          "name": "سرژهٔ چپ‌رو",
+          "description": "نمایش مسیر مورب به سمت چپ.",
+          "glyph": "twill-left",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "panama-weave",
+          "name": "پاناما",
+          "description": "نمایش تکرار basket weave.",
+          "glyph": "panama-weave",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "satin-weave",
+          "name": "ساتین",
+          "description": "نقاط اتصال پراکنده برای ساختار ساتین.",
+          "glyph": "satin-weave",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "weave-invert",
+          "name": "معکوس سیاه‌وسفید",
+          "description": "معکوس‌کردن خانه‌های انتخابی.",
+          "glyph": "weave-invert",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "mirror-horizontal",
+          "name": "قرینهٔ افقی",
+          "description": "آینه‌کردن شبکه در محور افقی.",
+          "glyph": "mirror-horizontal",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "mirror-vertical",
+          "name": "قرینهٔ عمودی",
+          "description": "آینه‌کردن شبکه در محور عمودی.",
+          "glyph": "mirror-vertical",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "clear-grid",
+          "name": "پاک‌کردن شبکه",
+          "description": "پاک‌کردن خانه‌های رسم‌شده.",
+          "glyph": "clear-grid",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "grid-toggle",
+          "name": "نمایش شبکه",
+          "description": "روشن/خاموش‌کردن خطوط شبکه.",
+          "glyph": "grid-toggle",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "undo",
+          "name": "بازگشت رسم",
+          "description": "لغو آخرین عملیات ویرایش.",
+          "glyph": "undo",
+          "tone": "weave-controls"
+        },
+        {
+          "id": "redo",
+          "name": "بازانجام رسم",
+          "description": "بازگرداندن عملیات لغوشده.",
+          "glyph": "redo",
+          "tone": "weave-controls"
+        }
+      ]
+    },
+    {
+      "id": "layer-controls",
+      "title": "لایه و تبدیل",
+      "description": "ترتیب، دیدپذیری، قفل، آینه، چرخش، ادغام و خروجی.",
+      "items": [
+        {
+          "id": "layer-up",
+          "name": "انتقال لایه به بالا",
+          "description": "تغییر ترتیب لایه یا شیء به جلو.",
+          "glyph": "layer-up",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "layer-down",
+          "name": "انتقال لایه به پایین",
+          "description": "تغییر ترتیب لایه یا شیء به عقب.",
+          "glyph": "layer-down",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "layer-visible",
+          "name": "لایهٔ قابل‌مشاهده",
+          "description": "حالت نمایش لایهٔ روشن.",
+          "glyph": "layer-visible",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "layer-hidden",
+          "name": "لایهٔ پنهان",
+          "description": "حالت نمایش لایهٔ خاموش.",
+          "glyph": "layer-hidden",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "lock",
+          "name": "لایهٔ قفل‌شده",
+          "description": "حفاظت از لایه در برابر ویرایش.",
+          "glyph": "lock",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "unlock",
+          "name": "بازکردن قفل لایه",
+          "description": "حالت باز برای لایهٔ قابل‌ویرایش.",
+          "glyph": "unlock",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "mirror-x",
+          "name": "آینهٔ افقی لایه",
+          "description": "برگرداندن لایه حول محور عمودی.",
+          "glyph": "mirror-x",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "mirror-y",
+          "name": "آینهٔ عمودی لایه",
+          "description": "برگرداندن لایه حول محور افقی.",
+          "glyph": "mirror-y",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "rotate-left",
+          "name": "چرخش پادساعت‌گرد",
+          "description": "چرخش لایه به چپ.",
+          "glyph": "rotate-left",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "rotate-right",
+          "name": "چرخش ساعت‌گرد",
+          "description": "چرخش لایه به راست.",
+          "glyph": "rotate-right",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "merge-down",
+          "name": "ترکیب با لایهٔ زیرین",
+          "description": "ادغام لایهٔ فعال با پایین‌تر.",
+          "glyph": "merge-down",
+          "tone": "layer-controls"
+        },
+        {
+          "id": "export",
+          "name": "خروجی‌گرفتن",
+          "description": "ذخیرهٔ تصویر ترکیبی یا خروجی.",
+          "glyph": "export",
+          "tone": "layer-controls"
+        }
+      ]
+    },
+    {
+      "id": "camera",
+      "title": "نمای سه‌بعدی",
+      "description": "حرکت چهارجهتهٔ دوربین و تغییر سمت مشاهدهٔ پارچه.",
+      "items": [
+        {
+          "id": "camera-left",
+          "name": "چرخش دوربین به چپ",
+          "description": "کنترل محور X در نمای سه‌بعدی.",
+          "glyph": "camera-left",
+          "tone": "camera"
+        },
+        {
+          "id": "camera-right",
+          "name": "چرخش دوربین به راست",
+          "description": "کنترل محور X در نمای سه‌بعدی.",
+          "glyph": "camera-right",
+          "tone": "camera"
+        },
+        {
+          "id": "camera-up",
+          "name": "چرخش دوربین به بالا",
+          "description": "کنترل محور Y در نمای سه‌بعدی.",
+          "glyph": "camera-up",
+          "tone": "camera"
+        },
+        {
+          "id": "camera-down",
+          "name": "چرخش دوربین به پایین",
+          "description": "کنترل محور Y در نمای سه‌بعدی.",
+          "glyph": "camera-down",
+          "tone": "camera"
+        },
+        {
+          "id": "flip-side",
+          "name": "نمای پشت / رو",
+          "description": "تغییر سمت مشاهدهٔ پارچه.",
+          "glyph": "flip-side",
+          "tone": "camera"
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "title": "نشان‌های وضعیت",
+      "description": "آماده‌بودن محیط، اتصال گره و برجستگی رنگ پالت.",
+      "items": [
+        {
+          "id": "workspace-ready",
+          "name": "محیط آماده",
+          "description": "نشان ریز آماده‌بودن workspace.",
+          "glyph": "workspace-ready",
+          "tone": "state"
+        },
+        {
+          "id": "connected",
+          "name": "گره متصل",
+          "description": "حالت ✓ اتصال موفق ورودی.",
+          "glyph": "connected",
+          "tone": "state"
+        },
+        {
+          "id": "disconnected",
+          "name": "گره بی‌اتصال",
+          "description": "حالت ○ ورودی بدون اتصال.",
+          "glyph": "disconnected",
+          "tone": "state"
+        },
+        {
+          "id": "palette-highlighted",
+          "name": "رنگ برجسته",
+          "description": "نماد ◉ رنگ انتخاب/برجسته‌شده.",
+          "glyph": "palette-highlighted",
+          "tone": "state"
+        },
+        {
+          "id": "palette-unhighlighted",
+          "name": "رنگ عادی",
+          "description": "نماد ◌ رنگ بدون برجستگی.",
+          "glyph": "palette-unhighlighted",
+          "tone": "state"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "AI Advisor and legacy AI Edit share the one source slug ai.",
+    "Inline workflow, weave-editor, layer, 3D, chrome and state glyphs are included as usage placements.",
+    "Bonas and Stäubli trademarks and real fabric sample images are intentionally excluded."
+  ],
+  "provenance": {
+    "previewOnly": true,
+    "productionAssetsChanged": false,
+    "iconSource": {
+      "project": "Lucide Icons",
+      "version": "1.86.0",
+      "adaptedGlyphs": 118,
+      "license": "ISC; Feather-derived icons retain their MIT notice in THIRD_PARTY_NOTICES.md"
+    },
+    "customGlyphs": 38,
+    "offlineDependencies": 0,
+    "reviewedApplicationFiles": [
+      "src/JacquardStudio/ThemeManager.cs",
+      "src/JacquardStudio/Assets/Studio/module-icons.json",
+      "src/JacquardStudio/Assets/Studio/tools-icons.json",
+      "src/JacquardStudio/Assets/Studio/jacquard-mark.svg",
+      "src/JacquardStudio/Assets/app.ico",
+      "website/public/assets/jacquard-mark.svg"
+    ]
+  },
+  "designTokens": {
+    "accent": "#2C60F6",
+    "ink": "#1D2B3A",
+    "grid": "24×24",
+    "stroke": "1.75 px",
+    "shape": "rounded caps and joins",
+    "familyTones": {
+      "input": "#147F6E",
+      "design": "#2C60F6",
+      "weave": "#9A6428",
+      "analysis": "#557361",
+      "output": "#526779"
+    }
+  }
+}
